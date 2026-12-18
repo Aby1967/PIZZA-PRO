@@ -3625,6 +3625,102 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         updateTimerUI();
         updateAll();
 
+        // --- FIX 1: Aggiorna il testo delle fasi in Sezione 5 in base alla tecnica d'impasto ---
+        const KNEADING_PHASE_NOTES = {
+          classico: {
+            title: 'Classico',
+            note: 'Impasto continuo fino a incordatura: inserisci lievito, sale a metà lavorazione e acqua residua a filo.'
+          },
+          due_tempi: {
+            title: 'Due Tempi (Ibrido)',
+            note: 'Primo impasto parziale, riposo breve e secondo inserimento di acqua/sale per massimizzare estensibilità.'
+          },
+          no_knead: {
+            title: 'No-Knead',
+            note: 'Mescola solo fino ad assorbimento delle polveri; sostituisci l’impastamento con 3–4 serie di pieghe delicate.'
+          }
+        };
+
+        function updateKneadingPhaseBanner() {
+          const sel = document.getElementById('kneading-technique');
+          if (!sel) return;
+          const tech = KNEADING_PHASE_NOTES[sel.value] || KNEADING_PHASE_NOTES.classico;
+          let banner = document.getElementById('kneading-phase-live-note');
+          if (!banner) {
+            const target = document.getElementById('phases-list') || document.getElementById('kneading-technique')?.parentElement;
+            if (!target || !target.parentElement) return;
+            banner = document.createElement('div');
+            banner.id = 'kneading-phase-live-note';
+            banner.style.cssText = 'margin:10px 0;padding:10px 14px;border-radius:12px;background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;font-size:13px;font-weight:600;';
+            target.parentElement.insertBefore(banner, target);
+          }
+          banner.textContent = `Metodo ${tech.title}: ${tech.note}`;
+        }
+
+        // --- FIX 2: Salvataggio e ripristino sicuro in localStorage con try/catch ---
+        const APP_STATE_STORAGE_KEY = 'pizza_calc_v43_4_state';
+        const PERSISTED_FIELD_IDS = [
+          'style-select', 'num-balls', 'scrap-grams', 'ball-weight', 'pizza-diameter',
+          'stone-select', 'stone-target-input', 'dough-method', 'kneading-technique',
+          'preferment-pct', 'dough-preset-select', 'flour1-select', 'flour2-select',
+          'flour2-pct', 'hydration-pct', 'salt-pct', 'oil-pct', 'start-datetime',
+          'total-hours', 'leaven-mode', 'fridge-usage', 'fridge-temp', 'yeast-boost',
+          'hours-puntata', 'hours-fridge', 'hours-appretto', 'ambient-temp',
+          'real-water-temp', 'probe-closure-temp', 'box-outside-hours',
+          'box-inside-hours', 'pyrometer-temp'
+        ];
+
+        function saveAppStateToStorage() {
+          try {
+            const fields = {};
+            PERSISTED_FIELD_IDS.forEach((id) => {
+              const el = document.getElementById(id);
+              if (el) fields[id] = el.value;
+            });
+            localStorage.setItem(APP_STATE_STORAGE_KEY, JSON.stringify({ version: 'v43_4', fields }));
+          } catch (err) {
+            console.warn('Salvataggio stato in localStorage non riuscito:', err);
+          }
+        }
+
+        function restoreAppStateFromStorage() {
+          try {
+            const raw = localStorage.getItem(APP_STATE_STORAGE_KEY);
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== 'object' || !parsed.fields) return;
+            PERSISTED_FIELD_IDS.forEach((id) => {
+              if (!Object.prototype.hasOwnProperty.call(parsed.fields, id)) return;
+              const el = document.getElementById(id);
+              const val = parsed.fields[id];
+              if (el && (typeof val === 'string' || typeof val === 'number')) {
+                el.value = String(val);
+              }
+            });
+          } catch (err) {
+            console.warn('Ripristino stato da localStorage non riuscito:', err);
+          }
+        }
+
+        // Ripristina i valori salvati e aggancia gli ascoltatori
+        restoreAppStateFromStorage();
+        updateAll();
+        updateKneadingPhaseBanner();
+
+        document.addEventListener('change', (ev) => {
+          if (ev.target && ev.target.id === 'kneading-technique') {
+            updateKneadingPhaseBanner();
+          }
+          if (ev.target && ev.target.id && PERSISTED_FIELD_IDS.includes(ev.target.id)) {
+            saveAppStateToStorage();
+          }
+        });
+        document.addEventListener('input', (ev) => {
+          if (ev.target && ev.target.id && PERSISTED_FIELD_IDS.includes(ev.target.id)) {
+            saveAppStateToStorage();
+          }
+        });
+
         if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
           navigator.serviceWorker.register('./sw.js').then(() => {
             const badge = document.getElementById('pwa-status-badge');
@@ -3650,4 +3746,4 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     }
   </script>
 
-</body></html>
+</body></html>tml>
