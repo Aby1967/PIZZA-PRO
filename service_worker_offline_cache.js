@@ -1,7 +1,7 @@
 // Service Worker per Calcolatore Universale Pizza Pro v43_4
 // Salva in cache l'app e le risorse esterne (Tailwind / Google Fonts) per l'uso 100% offline.
 
-const CACHE_NAME = 'pizza-pro-v43-4-offline-v1';
+const CACHE_NAME = 'pizza-pro-v43-4-offline-v3';
 const CORE_ASSETS = [
   './',
   './index.html'
