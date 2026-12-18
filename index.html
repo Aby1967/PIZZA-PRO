@@ -3170,10 +3170,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             ? 'In circa 10–15 minuti dividi l\'impasto in ' + numBalls + ' porzioni da circa ' + fmtNum(ballWeight, 0) + ' g, pirla ciascun panetto sul piano con movimento circolare per creare una tensione superficiale uniforme senza pizzicare il fondo e lasciali riposare per ' + fmtNum(adjustedPuntataHours, 1) + ' h (' + adjustedPuntataMins + ' minuti totali) a ~' + fmtNum(ambientTemp, 1) + ' °C.'
             : 'Mantieni l\'impasto in massa coperta per ' + fmtNum(adjustedPuntataHours, 1) + ' h (' + adjustedPuntataMins + ' minuti totali) a ~' + fmtNum(ambientTemp, 1) + ' °C osservando la spinta fermentativa e la tenuta della pasta prima di procedere allo staglio.'
         },
-          timeRange: fmtClock(tPhase2End) + ' → ' + fmtClock(tPuntataEnd),
-          durationLabel: fmtNum(puntataHours, 1) + ' h (' + puntataMins + ' min)',
-// ... existing code ...
-          num: 4,
+        {
+           num: 4,
           title: useFridge ? 'Maturazione Controllata in Frigorifero' : 'Prosecuzione Lievitazione a TA',
           timeRange: fmtFullDt(tPuntataEnd) + ' → ' + fmtFullDt(tFridgeEnd),
           durationLabel: useFridge ? fmtNum(fridgeHours, 1) + ' h (' + fridgeMins + ' min · ' + fmtNum(fridgeTemp, 1) + ' °C)' : '0 min (Esclusa)',
