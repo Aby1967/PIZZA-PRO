@@ -3045,47 +3045,17 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       if (sweetHoldTop) sweetHoldTop.textContent = stone.sweetHoldTop;
       if (sweetHoldBot) sweetHoldBot.textContent = stone.sweetHoldBot;
 
-    const kneadingTechEl = document.getElementById('kneading-technique');
-  const kneadingTech = kneadingTechEl ? kneadingTechEl.value : 'classico';
+  
 
-  const phase1Title =
-    kneadingTech === 'due_tempi'
-      ? 'Impasto Ibrido Due Tempi (' + methodLabel + ')'
-      : kneadingTech === 'no_knead'
-        ? 'Mescolamento No-Knead (' + methodLabel + ')'
-        : 'Preparazione Dosi & Impasto Classico (' + methodLabel + ')';
-
-  const phase1Detail =
-    kneadingTech === 'due_tempi'
-      ? 'Dedica circa 25 minuti divisi in due tempi: pesa farina (' + fmtNum(flourGrams, 0) + ' g), acqua (' + fmtNum(waterGrams, 0) + ' g), sale (' + fmtNum(saltGrams, 1) + ' g)' + (oilGrams > 0 ? ' e olio EVO (' + fmtNum(oilGrams, 1) + ' g)' : '') + ' per ' + numBalls + ' panetti da ' + fmtNum(ballWeight, 0) + ' g (più ' + fmtNum(scrapGrams, 0) + ' g di scarto/tara). Nel 1° tempo idrata la farina con ~75–80% dell\'acqua e il lievito fino a un impasto grezzo; riposa 15–20 min; nel 2° tempo chiudi con sale, acqua residua a filo' + (oilGrams > 0 ? ' ed olio' : '') + ' fino a ottenere una maglia elastica a ~22–24 °C.'
-      : kneadingTech === 'no_knead'
-        ? 'Metodo No-Knead (nessun impastamento meccanico): pesa farina (' + fmtNum(flourGrams, 0) + ' g), acqua (' + fmtNum(waterGrams, 0) + ' g), sale (' + fmtNum(saltGrams, 1) + ' g)' + (oilGrams > 0 ? ' e olio EVO (' + fmtNum(oilGrams, 1) + ' g)' : '') + ' per ' + numBalls + ' panetti da ' + fmtNum(ballWeight, 0) + ' g (più ' + fmtNum(scrapGrams, 0) + ' g di scarto/tara). Sciogli il lievito nell\'acqua, aggiungi farina e sale e mescola con cucchiaio o mano per 5 minuti solo finché non restano grumi asciutti. Non serve incordare ora: la struttura si formerà con le pieghe in Fase 2.'
-        : 'Dedica circa 25 minuti alla preparazione e all\'impastamento: pesa farina (' + fmtNum(flourGrams, 0) + ' g), acqua (' + fmtNum(waterGrams, 0) + ' g), sale (' + fmtNum(saltGrams, 1) + ' g)' + (oilGrams > 0 ? ' e olio EVO (' + fmtNum(oilGrams, 1) + ' g)' : '') + ' per ' + numBalls + ' panetti da ' + fmtNum(ballWeight, 0) + ' g (più ' + fmtNum(scrapGrams, 0) + ' g di scarto/tara). Versa circa l\'80% dell\'acqua sulla farina (8–10 min di primo assorbimento), inserisci il lievito, unisci il sale a metà lavorazione e il resto dell\'acqua a filo (infine l\'olio, se previsto, in 3–5 min) fino a ottenere un impasto liscio, elastico e ben incordato intorno ai 22–24 °C.';
-
-  const phase2Title =
-    kneadingTech === 'due_tempi'
-      ? 'Riposo & Pieghe (Sviluppo Ibrido)'
-      : kneadingTech === 'no_knead'
-        ? 'Pieghe in Ciotola (Stretch & Fold)'
-        : 'Riposo in Massa & Giro di Pieghe';
-
-  const phase2Summary =
-    kneadingTech === 'no_knead'
-      ? 'Durata 45–60 min (3–4 serie di stretch & fold ogni 15–20 min a ~' + fmtNum(ambientTemp, 1) + ' °C) · Formazione maglia glutinica senza impastare'
-      : 'Durata 45 min totali (2–3 giri di pieghe da ~2–3 min ogni 15–20 min a ~' + fmtNum(ambientTemp, 1) + ' °C) · Rafforzamento maglia glutinica';
-
-  const phase2Detail =
-    kneadingTech === 'no_knead'
-      ? 'Nel metodo No-Knead copri la ciotola e fai 3 o 4 serie di pieghe stretch & fold direttamente in ciotola con le mani leggermente umide, a intervalli di 15–20 minuti a ~' + fmtNum(ambientTemp, 1) + ' °C. Ogni giro solleva il bordo dell\'impasto e ripiegalo verso il centro per 4 lati: vedrai la pasta diventare liscia e tenace senza mai impastarla.'
-      : kneadingTech === 'due_tempi'
-        ? 'Dopo la chiusura in due tempi, copri l\'impasto a ~' + fmtNum(ambientTemp, 1) + ' °C per 45 minuti totali. Esegui 2 giri delicati di pieghe (ogni 15–20 minuti) in ciotola o slap & fold per uniformare l\'idratazione e stabilizzare la struttura elastica senza surriscaldare la pasta.'
-        : 'Copri la ciotola con pellicola o canovaccio umido per 45 minuti totali a temperatura ambiente (~' + fmtNum(ambientTemp, 1) + ' °C). Esegui 2 o 3 giri di pieghe (circa 2–3 minuti per giro, in ciotola o slap & fold sul banco leggermente unto/infarinato) a intervalli di 15–20 minuti per distendere le tensioni, uniformare la temperatura interna e consolidare la struttura senza strappare il glutine.';
 
   // ... existing code ...
-  const kneadingTechEl = document.getElementById('kneading-technique');
-  const kneadingTech = kneadingTechEl ? kneadingTechEl.value : 'classico';
+
 
   // Durate locali per Fase 1 (impasto) e Fase 2 (riposo/pieghe) in base alla tecnica
+
+const kneadingTechEl = document.getElementById('kneading-technique');
+  const kneadingTech = kneadingTechEl ? kneadingTechEl.value : 'classico';
+
   const phase1Minutes =
     kneadingTech === 'due_tempi' ? 30 :
     kneadingTech === 'no_knead' ? 5 : 25;
