@@ -3081,23 +3081,77 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         ? 'Dopo la chiusura in due tempi, copri l\'impasto a ~' + fmtNum(ambientTemp, 1) + ' °C per 45 minuti totali. Esegui 2 giri delicati di pieghe (ogni 15–20 minuti) in ciotola o slap & fold per uniformare l\'idratazione e stabilizzare la struttura elastica senza surriscaldare la pasta.'
         : 'Copri la ciotola con pellicola o canovaccio umido per 45 minuti totali a temperatura ambiente (~' + fmtNum(ambientTemp, 1) + ' °C). Esegui 2 o 3 giri di pieghe (circa 2–3 minuti per giro, in ciotola o slap & fold sul banco leggermente unto/infarinato) a intervalli di 15–20 minuti per distendere le tensioni, uniformare la temperatura interna e consolidare la struttura senza strappare il glutine.';
 
+  // ... existing code ...
+  const kneadingTechEl = document.getElementById('kneading-technique');
+  const kneadingTech = kneadingTechEl ? kneadingTechEl.value : 'classico';
+
+  // Durate locali per Fase 1 (impasto) e Fase 2 (riposo/pieghe) in base alla tecnica
+  const phase1Minutes =
+    kneadingTech === 'due_tempi' ? 30 :
+    kneadingTech === 'no_knead' ? 5 : 25;
+
+  const phase2Minutes =
+    kneadingTech === 'no_knead' ? 60 : 45;
+
+  const tPhase1End = new Date(t0.getTime() + phase1Minutes * 60000);
+  const tPhase2End = new Date(tPhase1End.getTime() + phase2Minutes * 60000);
+
+  // Scarto rispetto ai 70 min standard (25 + 45) per far scalare la puntata in modo coerente
+  const phaseDeltaMinutes = (phase1Minutes + phase2Minutes) - 70;
+  const adjustedPuntataMins = Math.max(0, puntataMins - phaseDeltaMinutes);
+  const adjustedPuntataHours = adjustedPuntataMins / 60;
+  const tPuntataEndAdjusted = new Date(tPuntataEnd.getTime() - phaseDeltaMinutes * 60000);
+
+  const phase1Title =
+    kneadingTech === 'due_tempi'
+      ? 'Impasto Ibrido Due Tempi (' + methodLabel + ')'
+      : kneadingTech === 'no_knead'
+        ? 'Mescolamento No-Knead (' + methodLabel + ')'
+        : 'Preparazione Dosi & Impasto Classico (' + methodLabel + ')';
+
+  const phase1Detail =
+    kneadingTech === 'due_tempi'
+      ? 'Dedica circa ' + phase1Minutes + ' minuti divisi in due tempi: pesa farina (' + fmtNum(flourGrams, 0) + ' g), acqua (' + fmtNum(waterGrams, 0) + ' g), sale (' + fmtNum(saltGrams, 1) + ' g)' + (oilGrams > 0 ? ' e olio EVO (' + fmtNum(oilGrams, 1) + ' g)' : '') + ' per ' + numBalls + ' panetti da ' + fmtNum(ballWeight, 0) + ' g (più ' + fmtNum(scrapGrams, 0) + ' g di scarto/tara). Nel 1° tempo idrata la farina con ~75–80% dell\'acqua e il lievito fino a un impasto grezzo; riposa 15–20 min; nel 2° tempo chiudi con sale, acqua residua a filo' + (oilGrams > 0 ? ' ed olio' : '') + ' fino a ottenere una maglia elastica a ~22–24 °C.'
+      : kneadingTech === 'no_knead'
+        ? 'Metodo No-Knead (nessun impastamento meccanico): pesa farina (' + fmtNum(flourGrams, 0) + ' g), acqua (' + fmtNum(waterGrams, 0) + ' g), sale (' + fmtNum(saltGrams, 1) + ' g)' + (oilGrams > 0 ? ' e olio EVO (' + fmtNum(oilGrams, 1) + ' g)' : '') + ' per ' + numBalls + ' panetti da ' + fmtNum(ballWeight, 0) + ' g (più ' + fmtNum(scrapGrams, 0) + ' g di scarto/tara). Sciogli il lievito nell\'acqua, aggiungi farina e sale e mescola con cucchiaio o mano per ' + phase1Minutes + ' minuti solo finché non restano grumi asciutti. Non serve incordare ora: la struttura si formerà con le pieghe in Fase 2.'
+        : 'Dedica circa ' + phase1Minutes + ' minuti alla preparazione e all\'impastamento: pesa farina (' + fmtNum(flourGrams, 0) + ' g), acqua (' + fmtNum(waterGrams, 0) + ' g), sale (' + fmtNum(saltGrams, 1) + ' g)' + (oilGrams > 0 ? ' e olio EVO (' + fmtNum(oilGrams, 1) + ' g)' : '') + ' per ' + numBalls + ' panetti da ' + fmtNum(ballWeight, 0) + ' g (più ' + fmtNum(scrapGrams, 0) + ' g di scarto/tara). Versa circa l\'80% dell\'acqua sulla farina (8–10 min di primo assorbimento), inserisci il lievito, unisci il sale a metà lavorazione e il resto dell\'acqua a filo (infine l\'olio, se previsto, in 3–5 min) fino a ottenere un impasto liscio, elastico e ben incordato intorno ai 22–24 °C.';
+
+  const phase2Title =
+    kneadingTech === 'due_tempi'
+      ? 'Riposo & Pieghe (Sviluppo Ibrido)'
+      : kneadingTech === 'no_knead'
+        ? 'Pieghe in Ciotola (Stretch & Fold)'
+        : 'Riposo in Massa & Giro di Pieghe';
+
+  const phase2Summary =
+    kneadingTech === 'no_knead'
+      ? 'Durata ' + phase2Minutes + ' min (3–4 serie di stretch & fold ogni 15–20 min a ~' + fmtNum(ambientTemp, 1) + ' °C) · Formazione maglia glutinica senza impastare'
+      : 'Durata ' + phase2Minutes + ' min totali (2–3 giri di pieghe da ~2–3 min ogni 15–20 min a ~' + fmtNum(ambientTemp, 1) + ' °C) · Rafforzamento maglia glutinica';
+
+  const phase2Detail =
+    kneadingTech === 'no_knead'
+      ? 'Nel metodo No-Knead copri la ciotola e fai 3 o 4 serie di pieghe stretch & fold direttamente in ciotola con le mani leggermente umide, a intervalli di 15–20 minuti a ~' + fmtNum(ambientTemp, 1) + ' °C. Ogni giro solleva il bordo dell\'impasto e ripiegalo verso il centro per 4 lati: vedrai la pasta diventare liscia e tenace senza mai impastarla.'
+      : kneadingTech === 'due_tempi'
+        ? 'Dopo la chiusura in due tempi, copri l\'impasto a ~' + fmtNum(ambientTemp, 1) + ' °C per ' + phase2Minutes + ' minuti totali. Esegui 2 giri delicati di pieghe (ogni 15–20 minuti) in ciotola o slap & fold per uniformare l\'idratazione e stabilizzare la struttura elastica senza surriscaldare la pasta.'
+        : 'Copri la ciotola con pellicola o canovaccio umido per ' + phase2Minutes + ' minuti totali a temperatura ambiente (~' + fmtNum(ambientTemp, 1) + ' °C). Esegui 2 o 3 giri di pieghe (circa 2–3 minuti per giro, in ciotola o slap & fold sul banco leggermente unto/infarinato) a intervalli di 15–20 minuti per distendere le tensioni, uniformare la temperatura interna e consolidare la struttura senza strappare il glutine.';
+
   const phases = [
         {
           num: 1,
           title: phase1Title,
-          timeRange: fmtClock(t0) + ' → ' + fmtClock(tMixEnd),
-          durationLabel: '25 min',
-          timerSec: 25 * 60,
+          timeRange: fmtClock(t0) + ' → ' + fmtClock(tPhase1End),
+          durationLabel: phase1Minutes + ' min',
+          timerSec: phase1Minutes * 60,
           badgeClass: 'bg-orange-100 text-orange-900 border-orange-200',
-          summary: 'Lavorazione 25 min · Farina ' + fmtNum(flourGrams, 0) + ' g · Acqua ' + fmtNum(waterGrams, 0) + ' g (' + fmtNum(hydroPct, 1) + '%) · Sale ' + fmtNum(saltGrams, 1) + ' g (' + fmtNum(saltPct, 1) + '%)' + (oilGrams > 0 ? ' · Olio ' + fmtNum(oilGrams, 1) + ' g (' + fmtNum(oilPct, 1) + '%)' : ' · Olio 0 g'),
+          summary: 'Lavorazione ' + phase1Minutes + ' min · Farina ' + fmtNum(flourGrams, 0) + ' g · Acqua ' + fmtNum(waterGrams, 0) + ' g (' + fmtNum(hydroPct, 1) + '%) · Sale ' + fmtNum(saltGrams, 1) + ' g (' + fmtNum(saltPct, 1) + '%)' + (oilGrams > 0 ? ' · Olio ' + fmtNum(oilGrams, 1) + ' g (' + fmtNum(oilPct, 1) + '%)' : ' · Olio 0 g'),
           detail: phase1Detail
         },
         {
           num: 2,
           title: phase2Title,
-          timeRange: fmtClock(tMixEnd) + ' → ' + fmtClock(new Date(tMixEnd.getTime() + 45 * 60000)),
-          durationLabel: '45 min',
-          timerSec: 20 * 60,
+          timeRange: fmtClock(tPhase1End) + ' → ' + fmtClock(tPhase2End),
+          durationLabel: phase2Minutes + ' min',
+          timerSec: Math.min(phase2Minutes, 20) * 60,
           badgeClass: 'bg-amber-100 text-amber-900 border-amber-200',
           summary: phase2Summary,
           detail: phase2Detail
@@ -3105,18 +3159,20 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         {
           num: 3,
           title: isEarlyStage ? 'Staglio in Panetti (' + numBalls + ' pz × ' + fmtNum(ballWeight, 0) + ' g)' : 'Puntata in Massa a Temperatura Ambiente',
-          timeRange: fmtClock(new Date(tMixEnd.getTime() + 45 * 60000)) + ' → ' + fmtClock(tPuntataEnd),
-          durationLabel: fmtNum(puntataHours, 1) + ' h (' + puntataMins + ' min)',
-          timerSec: Math.round(puntataHours * 3600),
+          timeRange: fmtClock(tPhase2End) + ' → ' + fmtClock(tPuntataEndAdjusted),
+          durationLabel: fmtNum(adjustedPuntataHours, 1) + ' h (' + adjustedPuntataMins + ' min)',
+          timerSec: Math.round(adjustedPuntataHours * 3600),
           badgeClass: 'bg-stone-100 text-stone-800 border-stone-300',
           summary: isEarlyStage
-            ? 'Porzionatura ~10–15 min + riposo ' + fmtNum(puntataHours, 1) + ' h (' + puntataMins + ' min) a ~' + fmtNum(ambientTemp, 1) + ' °C'
-            : 'Puntata in massa per ' + fmtNum(puntataHours, 1) + ' h (' + puntataMins + ' min) a ~' + fmtNum(ambientTemp, 1) + ' °C prima dello staglio',
+            ? 'Porzionatura ~10–15 min + riposo ' + fmtNum(adjustedPuntataHours, 1) + ' h (' + adjustedPuntataMins + ' min) a ~' + fmtNum(ambientTemp, 1) + ' °C'
+            : 'Puntata in massa per ' + fmtNum(adjustedPuntataHours, 1) + ' h (' + adjustedPuntataMins + ' min) a ~' + fmtNum(ambientTemp, 1) + ' °C prima dello staglio',
           detail: isEarlyStage
-            ? 'In circa 10–15 minuti dividi l\'impasto in ' + numBalls + ' porzioni da circa ' + fmtNum(ballWeight, 0) + ' g, pirla ciascun panetto sul piano con movimento circolare per creare una tensione superficiale uniforme senza pizzicare il fondo e lasciali riposare per ' + fmtNum(puntataHours, 1) + ' h (' + puntataMins + ' minuti totali) a ~' + fmtNum(ambientTemp, 1) + ' °C.'
-            : 'Mantieni l\'impasto in massa coperta per ' + fmtNum(puntataHours, 1) + ' h (' + puntataMins + ' minuti totali) a ~' + fmtNum(ambientTemp, 1) + ' °C osservando la spinta fermentativa e la tenuta della pasta prima di procedere allo staglio.'
+            ? 'In circa 10–15 minuti dividi l\'impasto in ' + numBalls + ' porzioni da circa ' + fmtNum(ballWeight, 0) + ' g, pirla ciascun panetto sul piano con movimento circolare per creare una tensione superficiale uniforme senza pizzicare il fondo e lasciali riposare per ' + fmtNum(adjustedPuntataHours, 1) + ' h (' + adjustedPuntataMins + ' minuti totali) a ~' + fmtNum(ambientTemp, 1) + ' °C.'
+            : 'Mantieni l\'impasto in massa coperta per ' + fmtNum(adjustedPuntataHours, 1) + ' h (' + adjustedPuntataMins + ' minuti totali) a ~' + fmtNum(ambientTemp, 1) + ' °C osservando la spinta fermentativa e la tenuta della pasta prima di procedere allo staglio.'
         },
-        {
+          timeRange: fmtClock(tPhase2End) + ' → ' + fmtClock(tPuntataEnd),
+          durationLabel: fmtNum(puntataHours, 1) + ' h (' + puntataMins + ' min)',
+// ... existing code ...
           num: 4,
           title: useFridge ? 'Maturazione Controllata in Frigorifero' : 'Prosecuzione Lievitazione a TA',
           timeRange: fmtFullDt(tPuntataEnd) + ' → ' + fmtFullDt(tFridgeEnd),
