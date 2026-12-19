@@ -4115,7 +4115,7 @@ const kneadingTechEl = document.getElementById('kneading-technique');
 
         const candidates = Array.from(
           document.querySelectorAll(
-            '[id*="yeast"], [id*="lievito"], [data-yeast], [data-lievito], .yeast-grams, .lievito-grams'
+            '[id*="yeast"], [id*="lievito"], [id*="ldb"], [data-yeast], [data-lievito], .yeast-grams, .lievito-grams, .print-yeast, .print-lievito'
           )
         );
 
@@ -4164,6 +4164,100 @@ const kneadingTechEl = document.getElementById('kneading-technique');
       }
     }
 
+    
+ if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initApp);
+    } else {
+      initApp();
+    }
+
+   function applyYeastTempCompensationToDom() {
+      try {
+        const ambientEl = document.getElementById('ambient-temp');
+        if (!ambientEl) return;
+
+        const rawTa = String(ambientEl.value || '').trim().replace(',', '.');
+        const ta = rawTa !== '' ? parseFloat(rawTa) : NaN;
+        if (!Number.isFinite(ta)) return;
+
+        const BASE_REF_TEMP = 23;
+        const factor = Math.min(2.0, Math.max(0.5, Math.pow(1.06, BASE_REF_TEMP - ta)));
+        window.yeastTempFactor = Number(factor.toFixed(4));
+
+        const candidates = Array.from(
+          document.querySelectorAll(
+            '[id*="yeast"], [id*="lievito"], [id*="ldb"], [data-yeast], [data-lievito], .yeast-grams, .lievito-grams, .print-yeast, .print-lievito'
+          )
+        );
+
+        const targets = candidates.filter((el) => {
+          if (!el || el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') return false;
+          if (el.querySelector('[id*="yeast"], [id*="lievito"]')) return false;
+          const text = (el.textContent || '').trim();
+          return /\d+(?:[.,]\d+)?\s*g\b/i.test(text);
+        });
+
+        targets.forEach((el) => {
+          if (el.dataset.yeastApplying === '1') return;
+          el.dataset.yeastApplying = '1';
+
+          try {
+            const currentText = (el.textContent || '').trim();
+            const match = currentText.match(/(\d+(?:[.,]\d+)?)(\s*g\b)/i);
+            if (!match) return;
+
+            const currentVal = parseFloat(match[1].replace(',', '.'));
+            if (!Number.isFinite(currentVal) || currentVal <= 0) return;
+
+            const lastTa = el.dataset.yeastLastTa ? parseFloat(el.dataset.yeastLastTa) : NaN;
+            let baseVal = el.dataset.baseYeast ? parseFloat(el.dataset.baseYeast) : NaN;
+
+            if (!Number.isFinite(baseVal) || (Number.isFinite(lastTa) && Math.abs(lastTa - ta) > 1e-6 && el.dataset.yeastSynced !== '1')) {
+              baseVal = currentVal;
+              el.dataset.baseYeast = String(baseVal);
+            }
+
+            const compensated = Math.max(0.1, baseVal * factor);
+            const formatted =
+              baseVal >= 10
+                ? compensated.toFixed(1).replace('.', ',')
+                : compensated.toFixed(2).replace('.', ',');
+
+            el.textContent = currentText.replace(match[0], formatted + match[2]);
+            el.dataset.yeastLastTa = String(ta);
+            el.dataset.yeastSynced = '1';
+          } finally {
+            delete el.dataset.yeastApplying;
+          }
+        });
+
+const lbfCard = document.getElementById('card-yeast-lbf');
+        const lbsCard = document.getElementById('card-yeast-lbs');
+        const lbfMatch = lbfCard ? (lbfCard.textContent || '').trim().match(/(\d+(?:[.,]\d+)?)/) : null;
+        const lbsMatch = lbsCard ? (lbsCard.textContent || '').trim().match(/(\d+(?:[.,]\d+)?)/) : null;
+
+        if (lbfMatch) {
+          const lbfStr = lbfMatch[1];
+          const lbfVal = parseFloat(lbfStr.replace(',', '.'));
+          const lbsStr = lbsMatch
+            ? lbsMatch[1]
+            : (Number.isFinite(lbfVal) ? (lbfVal * 0.35).toFixed(2).replace('.', ',') : '0,00');
+
+          document.querySelectorAll('dt').forEach((dt) => {
+            if ((dt.textContent || '').toLowerCase().includes('lievito')) {
+              const dd = dt.nextElementSibling;
+              if (dd && dd.tagName === 'DD') {
+                dd.textContent = `${lbfStr} g LBF · ${lbsStr} g LBS`;
+              }
+            }
+          });
+        }
+
+      } catch (err) {
+        console.warn('applyYeastTempCompensationToDom fallback:', err);
+      }
+    }
+
     (function bindAmbientYeastSync() {
       const wrapUpdateAll = () => {
         if (typeof window.updateAll === 'function' && !window.updateAll._yeastWrapped) {
@@ -4203,6 +4297,23 @@ const kneadingTechEl = document.getElementById('kneading-technique');
           ambientEl.addEventListener('input', run);
           ambientEl.addEventListener('change', run);
         }
+
+        // Aggiorna anche la scheda di stampa subito prima di aprire l'anteprima
+        if (!window._yeastBeforePrintBound) {
+          window._yeastBeforePrintBound = true;
+          window.addEventListener('beforeprint', applyYeastTempCompensationToDom);
+
+          if (typeof window.print === 'function' && !window.print._yeastWrapped) {
+            const origPrint = window.print.bind(window);
+            const wrappedPrint = function (...args) {
+              applyYeastTempCompensationToDom();
+              return origPrint(...args);
+            };
+            wrappedPrint._yeastWrapped = true;
+            window.print = wrappedPrint;
+          }
+        }
+
         applyYeastTempCompensationToDom();
       };
 
