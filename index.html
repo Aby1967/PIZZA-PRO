@@ -3,10 +3,6 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#ea580c" />
-  <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/png" href="./icon-512.png" />
-  <link rel="apple-touch-icon" href="./icon-512.png" />
   <title>Calcolatore Universale Pizza Pro v1</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
@@ -555,7 +551,9 @@
       sweetMode: false,
       timerSec: 0,
       timerLabel: 'Timer Operativo',
-      timerId: null
+      timerId: null,
+      alarmLoopId: null,
+      audioCtx: null
     };
 
     function byId(id) { return document.getElementById(id); }
@@ -787,19 +785,68 @@
       setTxt('timer-display', txt); setTxt('timer-fs-display', txt); setTxt('timer-fs-label', state.timerLabel);
     }
 
-    function playAlarm() {
+    /**
+     * Sblocca l'AudioContext al gesto dell'utente (obbligatorio su Chrome/Android/iOS).
+     */
+    function unlockAudio() {
       try {
-        if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 400]);
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator(), gain = ctx.createGain();
-        osc.type = 'sine'; osc.frequency.value = 880; gain.gain.value = 0.95;
-        osc.connect(gain); gain.connect(ctx.destination); osc.start();
-        setTimeout(() => { osc.stop(); ctx.close(); }, 600);
+        if (!state.audioCtx) {
+          state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (state.audioCtx.state === 'suspended') {
+          state.audioCtx.resume();
+        }
+      } catch (e) {}
+    }
+
+    /**
+     * Emette una sequenza di 3 beep acuti + pattern di vibrazione forte.
+     */
+    function playAlarmBurst() {
+      try {
+        if (navigator.vibrate) {
+          navigator.vibrate([400, 150, 400, 150, 600]);
+        }
+        unlockAudio();
+        const ctx = state.audioCtx;
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        [0, 0.25, 0.5].forEach((offset) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(1040, now + offset);
+          gain.gain.setValueAtTime(0.001, now + offset);
+          gain.gain.exponentialRampToValueAtTime(0.95, now + offset + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.19);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.2);
+        });
+      } catch (e) {}
+    }
+
+    function playAlarm() {
+      stopAlarmLoop();
+      setTxt('timer-status-label', '⏰ TEMPO SCADUTO! Premi Pausa o Azzera');
+      playAlarmBurst();
+      state.alarmLoopId = setInterval(playAlarmBurst, 1500);
+    }
+
+    function stopAlarmLoop() {
+      if (state.alarmLoopId) {
+        clearInterval(state.alarmLoopId);
+        state.alarmLoopId = null;
+      }
+      try {
+        if (navigator.vibrate) navigator.vibrate(0);
       } catch (e) {}
     }
 
     function setTimerPreset(sec, label) {
       pauseTimer();
+      stopAlarmLoop();
       state.timerSec = Math.max(0, Number(sec) || 0);
       state.timerLabel = label || 'Timer Operativo';
       setTxt('timer-status-label', 'Impostato: ' + state.timerLabel);
@@ -814,15 +861,37 @@
     }
 
     function startTimer() {
+      unlockAudio();
+      stopAlarmLoop();
       if (state.timerId || state.timerSec <= 0) return;
+      setTxt('timer-status-label', 'In corso: ' + state.timerLabel);
       state.timerId = setInterval(() => {
-        if (state.timerSec > 0) { state.timerSec -= 1; renderTimer(); }
-        else { pauseTimer(); playAlarm(); }
+        if (state.timerSec > 0) {
+          state.timerSec -= 1;
+          renderTimer();
+          if (state.timerSec === 0) {
+            pauseTimer();
+            playAlarm();
+          }
+        }
       }, 1000);
     }
 
-    function pauseTimer() { if (state.timerId) { clearInterval(state.timerId); state.timerId = null; } }
-    function resetTimer() { pauseTimer(); state.timerSec = 0; renderTimer(); }
+    function pauseTimer() {
+      stopAlarmLoop();
+      if (state.timerId) {
+        clearInterval(state.timerId);
+        state.timerId = null;
+      }
+    }
+
+    function resetTimer() {
+      pauseTimer();
+      stopAlarmLoop();
+      state.timerSec = 0;
+      setTxt('timer-status-label', 'Pronto · Seleziona un preset o imposta ore, minuti e secondi');
+      renderTimer();
+    }
     function toggleTimerFullscreen() { byId('timer-fullscreen-overlay')?.classList.toggle('hidden'); renderTimer(); }
 
     function updateAll() {
