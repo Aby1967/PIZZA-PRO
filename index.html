@@ -898,25 +898,93 @@
       if (byId('cf-prot')) byId('cf-prot').value = 13.5;
       if (byId('cf-pl')) byId('cf-pl').value = 0.60;
     }
+    const CUSTOM_FLOURS_KEY = 'pizza_pro_custom_flours_v1';
+
+    function loadCustomFloursFromStorage() {
+      try {
+        const raw = localStorage.getItem(CUSTOM_FLOURS_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (!saved || typeof saved !== 'object') return;
+        Object.keys(saved).forEach((key) => {
+          FLOURS[key] = saved[key];
+          addFlourOptionToSelects(key, saved[key].label);
+        });
+      } catch (e) { console.error('Errore caricamento farine locali:', e); }
+    }
+
+    function addFlourOptionToSelects(key, label) {
+      ['flour1-select', 'flour2-select'].forEach((id) => {
+        const sel = byId(id);
+        if (!sel || sel.querySelector(`option[value="${key}"]`)) return;
+        const opt = document.createElement('option');
+        opt.value = key;
+        opt.textContent = label;
+        sel.appendChild(opt);
+      });
+    }
+
     function recalcCustomFlourHydros() {}
-    function saveCustomFlour() { toggleCustomFlourPanel(); }
-    function exportCustomFlours() {}
-    function importCustomFlours() {}
-    function exportBackupJson() {
-      const data = {
-        style: byId('style-select')?.value,
-        stone: byId('stone-select')?.value,
-        balls: byId('num-balls')?.value,
-        weight: byId('ball-weight')?.value,
-        hydration: byId('hydration-input')?.value
+
+    function saveCustomFlour() {
+      try {
+        const name = (byId('cf-name')?.value || '').trim();
+        const w = parseFloat(byId('cf-w')?.value) || 260;
+        const prot = parseFloat(byId('cf-prot')?.value) || 12.5;
+        const pl = parseFloat(byId('cf-pl')?.value) || 0.55;
+        if (!name) return;
+
+        const key = 'custom_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_') + '_' + Date.now().toString().slice(-4);
+        const label = `${name} (Personalizzata · W${w} · P/L ${fmtNum(pl, 2)})`;
+        const entry = { label, w, prot, pl };
+
+        FLOURS[key] = entry;
+        const raw = localStorage.getItem(CUSTOM_FLOURS_KEY);
+        const saved = raw ? JSON.parse(raw) : {};
+        saved[key] = entry;
+        localStorage.setItem(CUSTOM_FLOURS_KEY, JSON.stringify(saved));
+
+        addFlourOptionToSelects(key, label);
+        if (byId('flour1-select')) byId('flour1-select').value = key;
+        if (byId('cf-name')) byId('cf-name').value = '';
+        toggleCustomFlourPanel();
+        updateAll();
+      } catch (e) { console.error('Errore salvataggio farina:', e); }
+    }
+
+    function exportCustomFlours() {
+      try {
+        const data = localStorage.getItem(CUSTOM_FLOURS_KEY) || '{}';
+        const blob = new Blob([data], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'pizza-pro-farine.json';
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (e) { console.error('Errore export farine:', e); }
+    }
+
+    function importCustomFlours(event) {
+      const file = event?.target?.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const imported = JSON.parse(ev.target.result);
+          if (!imported || typeof imported !== 'object') return;
+          const raw = localStorage.getItem(CUSTOM_FLOURS_KEY);
+          const saved = raw ? JSON.parse(raw) : {};
+          Object.keys(imported).forEach((key) => {
+            saved[key] = imported[key];
+            FLOURS[key] = imported[key];
+            addFlourOptionToSelects(key, imported[key].label);
+          });
+          localStorage.setItem(CUSTOM_FLOURS_KEY, JSON.stringify(saved));
+          updateAll();
+        } catch (e) { console.error('Errore import farine:', e); }
       };
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'pizza-pro-backup.json';
-      a.click();
-      URL.revokeObjectURL(url);
+      reader.readAsText(file);
     }
     function resetApp() {
       if (byId('style-select')) byId('style-select').value = 'nap_classica';
@@ -1210,6 +1278,10 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('SW registration failed:', err));
+      }
+      loadCustomFloursFromStorage();
       const printWrapper = byId('print-sheet-wrapper');
       if (printWrapper) printWrapper.classList.add('hidden');
       const startEl = byId('start-datetime');
