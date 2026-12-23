@@ -555,252 +555,146 @@
       sweetMode: false,
       timerSec: 0,
       timerLabel: 'Timer Operativo',
-      timerId: null
+      timerId: null,
+      timerEndAt: null,
+      wakeLock: null,
+      alarmLoopId: null,
+      audioCtx: null
     };
 
-    function byId(id) { return document.getElementById(id); }
-    function setTxt(id, val) { const el = byId(id); if (el) el.textContent = val; }
-    function setHtml(id, val) { const el = byId(id); if (el) el.innerHTML = val; }
-    function fmtNum(n, dec = 1) { return Number(n).toFixed(dec).replace('.', ','); }
-    function fmtClock(d) { return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
-    function fmtFullDt(d) { return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ', ' + fmtClock(d); }
-    function fmtBakeRange(minS, maxS) {
-      if (maxS >= 180) return fmtNum(minS / 60, 1) + ' - ' + fmtNum(maxS / 60, 1) + ' min';
-      return Math.round(minS) + ' - ' + Math.round(maxS) + ' sec';
-    }
-    function estimateBakeTimeFromTemp(targetTemp, style, stone) {
-      const base = style.targetTemp || stone.defaultTemp || 455;
-      const factor = Math.max(0.65, Math.min(1.85, 1 - (targetTemp - base) * 0.0045));
-      return fmtBakeRange(style.bakeMin * factor, style.bakeMax * factor);
-    }
+    const byId = (id) => document.getElementById(id);
+    const setTxt = (id, v) => { const el = byId(id); if (el) el.textContent = v; };
+    const setHtml = (id, v) => { const el = byId(id); if (el) el.innerHTML = v; };
+    const fmtNum = (n, d = 1) => Number(n || 0).toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d });
+    const fmtClock = (dt) => dt.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+    const fmtFullDt = (dt) => dt.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' }) + ' ' + fmtClock(dt);
 
-    /**
-     * Ripristina il valore ottimale dello stile attivo per il parametro indicato
-     * ('hydration' | 'salt' | 'oil') e aggiorna calcoli e interfaccia.
-     */
-    function applyOptimal(field) {
+    function unlockAudio() {
       try {
-        const styleKey = byId('style-select')?.value || 'nap_classica';
-        const style = STYLES[styleKey] || STYLES.nap_classica;
-        const map = {
-          hydration: { inputId: 'hydration-input', val: style.hydro, dec: 1 },
-          salt:      { inputId: 'salt-input',      val: style.salt,  dec: 1 },
-          oil:       { inputId: 'oil-input',       val: style.oil,   dec: 1 }
-        };
-        const cfg = map[field];
-        if (!cfg) return;
-        const el = byId(cfg.inputId);
-        if (!el) return;
-        el.value = field === 'hydration' ? String(cfg.val) : Number(cfg.val).toFixed(cfg.dec);
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-        el.dispatchEvent(new Event('change', { bubbles: true }));
-        updateAll();
-      } catch (err) {
-        console.error('Errore durante il ripristino del valore ottimale:', err);
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return;
+        if (!state.audioCtx) state.audioCtx = new AudioContext();
+        if (state.audioCtx.state === 'suspended') state.audioCtx.resume().catch(() => {});
+      } catch (e) {}
+    }
+
+    function estimateBakeTimeFromTemp(temp, style, stone) {
+      const refTemp = stone.defaultTemp || style.targetTemp || 450;
+      const ratio = refTemp / Math.max(220, temp);
+      const minSec = Math.round((style.bakeMin || 90) * ratio);
+      const maxSec = Math.round((style.bakeMax || 105) * ratio);
+      if (maxSec >= 180) {
+        return fmtNum(minSec / 60, 1) + ' - ' + fmtNum(maxSec / 60, 1) + ' min';
       }
+      return minSec + ' - ' + maxSec + ' sec';
     }
 
-    function setDimensionMode(mode) {
-      state.dimMode = mode === 'diameter' ? 'diameter' : 'weight';
-      const isWeight = state.dimMode === 'weight';
-      const bw = byId('ball-weight'), pd = byId('pizza-diameter');
-      const lw = byId('lock-weight'), ld = byId('lock-diameter');
-      if (bw) { bw.disabled = !isWeight; bw.className = 'w-full rounded-xl border border-stone-300 px-3 py-2 text-sm font-bold ' + (isWeight ? 'bg-white text-stone-900' : 'bg-stone-100 text-stone-500'); }
-      if (pd) { pd.disabled = isWeight; pd.className = 'w-full rounded-xl border border-stone-300 px-3 py-2 text-sm font-bold ' + (isWeight ? 'bg-stone-100 text-stone-500' : 'bg-white text-stone-900'); }
-      if (lw) lw.classList.toggle('hidden', isWeight);
-      if (ld) ld.classList.toggle('hidden', !isWeight);
-      const b1 = byId('btn-dim-weight'), b2 = byId('btn-dim-diameter');
-      if (b1) b1.className = 'px-3 py-1 rounded-lg text-xs font-bold ' + (isWeight ? 'bg-stone-900 text-white' : 'text-stone-600');
-      if (b2) b2.className = 'px-3 py-1 rounded-lg text-xs font-bold ' + (!isWeight ? 'bg-stone-900 text-white' : 'text-stone-600');
-      updateAll();
-    }
-
-    function setScheduleMode(mode) {
-      state.scheduleMode = mode === 'free' ? 'free' : 'fixed';
-      const isFixed = state.scheduleMode === 'fixed';
-      const bf = byId('btn-mode-fixed'), br = byId('btn-mode-free'), bar = byId('free-submode-bar');
-      if (bf) bf.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition ' + (isFixed ? 'bg-orange-600 text-white' : 'text-stone-300 hover:text-white');
-      if (br) br.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition ' + (!isFixed ? 'bg-orange-600 text-white' : 'text-stone-300 hover:text-white');
-      if (bar) bar.classList.toggle('hidden', isFixed);
-      setTxt('sec3-mode-badge', isFixed ? 'Modalità: Automatico — Orario Fisso' : ('Modalità: Tempi Liberi (' + (state.freeSubMode === 'manual' ? 'Manuale' : 'Auto') + ')'));
-      syncPhaseInputsReadonly();
-      updateAll();
-    }
-
-    function setFreeSubMode(sub) {
-      state.freeSubMode = sub === 'manual' ? 'manual' : 'auto';
-      const isMan = state.freeSubMode === 'manual';
-      const ba = byId('btn-free-auto'), bm = byId('btn-free-manual');
-      if (ba) ba.className = 'px-3 py-1 rounded-lg text-xs font-bold ' + (!isMan ? 'bg-orange-700 text-white' : 'text-stone-700');
-      if (bm) bm.className = 'px-3 py-1 rounded-lg text-xs font-bold ' + (isMan ? 'bg-orange-700 text-white' : 'text-stone-700');
-      setTxt('sec3-mode-badge', 'Modalità: Tempi Liberi (' + (isMan ? 'Manuale' : 'Auto') + ')');
-      syncPhaseInputsReadonly();
-      updateAll();
-    }
-
-    function syncPhaseInputsReadonly() {
-      const manual = state.scheduleMode === 'free' && state.freeSubMode === 'manual';
-      ['puntata-hours', 'fridge-hours', 'appretto-hours'].forEach(id => {
-        const el = byId(id);
-        if (!el) return;
-        el.readOnly = !manual;
-        el.className = 'w-full rounded-xl border border-stone-300 px-3 py-2 text-sm font-bold ' + (manual ? 'bg-white text-stone-900' : 'bg-stone-100 text-stone-700');
-      });
-    }
-
-    function onBoxHoursChange(changed) {
-      const apprettoH = Math.max(0, parseFloat(byId('appretto-hours')?.value) || 0);
-      const outEl = byId('box-outside-hours');
-      const inEl = byId('box-inside-hours');
-      if (!outEl || !inEl) return;
-      if (changed === 'outside') {
-        const outV = Math.max(0, Math.min(apprettoH, parseFloat(outEl.value) || 0));
-        outEl.value = Math.round(outV * 10) / 10;
-        inEl.value = Math.round(Math.max(0, apprettoH - outV) * 10) / 10;
-      } else {
-        const inV = Math.max(0, Math.min(apprettoH, parseFloat(inEl.value) || 0));
-        inEl.value = Math.round(inV * 10) / 10;
-        outEl.value = Math.round(Math.max(0, apprettoH - inV) * 10) / 10;
+    function formatTimer(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      if (h > 0) {
+        return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0');
       }
-      updateAll();
+      return String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0');
     }
-
-    function setTotalHoursPreset(h) { const el = byId('total-hours'); if (el) el.value = h; updateAll(); }
-
-    function onStyleChange() {
-      const s = STYLES[byId('style-select')?.value] || STYLES.nap_classica;
-      if (byId('ball-weight')) byId('ball-weight').value = s.ballWeight;
-      if (byId('pizza-diameter')) byId('pizza-diameter').value = s.diameter;
-      if (byId('hydration-input')) byId('hydration-input').value = s.hydro;
-      if (byId('salt-input')) byId('salt-input').value = s.salt;
-      if (byId('oil-input')) byId('oil-input').value = s.oil;
-      if (byId('stone-select')) byId('stone-select').value = s.defaultStone;
-      if (byId('stone-target-input')) byId('stone-target-input').value = s.targetTemp;
-      updateAll();
-    }
-
-    function onStoneChange() {
-      const st = STONES[byId('stone-select')?.value] || STONES.sorrento;
-      if (byId('stone-target-input')) byId('stone-target-input').value = st.defaultTemp;
-      updateAll();
-    }
-
-    function applyDefaultStoneTarget() { onStoneChange(); }
-
-    function onDoughPresetChange() {
-      const p = PRESETS[byId('flour-preset')?.value];
-      if (!p) return;
-      if (byId('flour1-select')) byId('flour1-select').value = p.f1;
-      if (byId('flour2-select')) byId('flour2-select').value = p.f2;
-      if (byId('flour2-pct')) byId('flour2-pct').value = p.f2Pct;
-      updateAll();
-    }
-
-    function toggleCustomFlourPanel() { byId('custom-flour-panel')?.classList.toggle('hidden'); }
-
-    function prefillPetra3() {
-      if (byId('cf-name')) byId('cf-name').value = 'Petra 3 (W320)';
-      if (byId('cf-w')) byId('cf-w').value = 320;
-      if (byId('cf-prot')) byId('cf-prot').value = 13.5;
-      if (byId('cf-pl')) byId('cf-pl').value = 0.55;
-      recalcCustomFlourHydros();
-    }
-
-    function recalcCustomFlourHydros() {
-      const w = parseFloat(byId('cf-w')?.value) || 280;
-      const prot = parseFloat(byId('cf-prot')?.value) || 12.5;
-      const base = Math.round(58 + (w - 220) * 0.05 + (prot - 11.5) * 1.1);
-      const map = { 'cf-h-nap_classica': base, 'cf-h-nap_ruota': base - 4, 'cf-h-nap_contemp': base + 5, 'cf-h-classica_trad': base - 2, 'cf-h-tonda_romana': base - 5, 'cf-h-teglia': base + 8, 'cf-h-precotte': base - 3 };
-      Object.entries(map).forEach(([id, v]) => { const el = byId(id); if (el) el.value = Math.min(85, Math.max(55, v)); });
-    }
-
-    function saveCustomFlour() {
-      const name = (byId('cf-name')?.value || '').trim();
-      if (!name) return;
-      const key = 'custom_' + Date.now();
-      FLOURS[key] = { label: name, w: parseFloat(byId('cf-w')?.value) || 280, prot: parseFloat(byId('cf-prot')?.value) || 12.5, pl: parseFloat(byId('cf-pl')?.value) || 0.55 };
-      ['flour1-select', 'flour2-select'].forEach(id => {
-        const sel = byId(id);
-        if (!sel) return;
-        const opt = document.createElement('option');
-        opt.value = key; opt.textContent = name;
-        sel.appendChild(opt);
-      });
-      if (byId('flour1-select')) byId('flour1-select').value = key;
-      byId('custom-flour-panel')?.classList.add('hidden');
-      updateAll();
-    }
-
-    function exportCustomFlours() {
-      const blob = new Blob([JSON.stringify(FLOURS, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = 'farine_pizza_pro.json'; a.click();
-    }
-
-    function importCustomFlours(ev) {
-      const file = ev.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => { try { Object.assign(FLOURS, JSON.parse(String(reader.result || '{}'))); updateAll(); } catch (e) {} };
-      reader.readAsText(file);
-    }
-
-    function toggleBox() {
-      state.boxEnabled = !state.boxEnabled;
-      const btn = byId('btn-toggle-box');
-      if (btn) {
-        btn.textContent = state.boxEnabled ? 'Box: Attivato' : 'Box: Spento';
-        btn.className = 'px-3.5 py-1.5 rounded-xl text-xs font-extrabold shadow ' + (state.boxEnabled ? 'bg-emerald-700 text-white' : 'bg-stone-600 text-stone-200');
-      }
-      byId('box-fields-grid')?.classList.toggle('opacity-50', !state.boxEnabled);
-      updateAll();
-    }
-
-    function toggleSweetMode() {
-      state.sweetMode = !state.sweetMode;
-      const btn = byId('btn-toggle-sweet');
-      if (btn) {
-        btn.textContent = '🍫 Modalità Pizza Dolce / Nutella: ' + (state.sweetMode ? 'ON' : 'OFF');
-        btn.className = 'px-3.5 py-2 rounded-xl text-xs font-extrabold shadow ' + (state.sweetMode ? 'bg-orange-700 text-white' : 'bg-stone-800 text-stone-200');
-      }
-      byId('sweet-pizza-panel')?.classList.toggle('hidden', !state.sweetMode);
-      updateAll();
-    }
-
-    function togglePrintSheet(show) {
-      byId('print-sheet-wrapper')?.classList.toggle('hidden', !show);
-      if (show) updateAll();
-    }
-
-    function exportBackupJson() {
-      const blob = new Blob([JSON.stringify({ app: 'Pizza Pro v1', date: new Date().toISOString() }, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = 'pizza_pro_v1_backup.json'; a.click();
-    }
-
-    function resetApp() { location.reload(); }
 
     function renderTimer() {
-      const s = Math.max(0, Math.floor(state.timerSec));
-      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
-      const txt = h > 0 ? String(h) + ':' + String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0') : String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0');
-      setTxt('timer-display', txt); setTxt('timer-fs-display', txt); setTxt('timer-fs-label', state.timerLabel);
+      const txt = formatTimer(state.timerSec);
+      setTxt('timer-display', txt);
+      setTxt('timer-fs-display', txt);
+      setTxt('timer-fs-label', state.timerLabel);
+    }
+
+    async function requestWakeLock() {
+      try {
+        if ('wakeLock' in navigator && !state.wakeLock) {
+          state.wakeLock = await navigator.wakeLock.request('screen');
+          state.wakeLock.addEventListener('release', () => { state.wakeLock = null; });
+        }
+      } catch (e) {}
+    }
+
+    async function releaseWakeLock() {
+      try {
+        if (state.wakeLock) {
+          await state.wakeLock.release();
+          state.wakeLock = null;
+        }
+      } catch (e) {}
+    }
+
+    async function triggerTimerNotification() {
+      try {
+        if (!('Notification' in window)) return;
+        if (Notification.permission === 'default') await Notification.requestPermission();
+        if (Notification.permission !== 'granted') return;
+
+        const options = {
+          body: state.timerLabel + ' — Apri l\'app e premi Pausa o Azzera per fermare l\'allarme.',
+          tag: 'pizza-pro-timer',
+          renotify: true,
+          requireInteraction: true,
+          vibrate: [500, 200, 500, 200, 700]
+        };
+
+        if ('serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg && reg.showNotification) {
+            await reg.showNotification('⏰ Timer Pizza Pro Scaduto!', options);
+            return;
+          }
+        }
+        new Notification('⏰ Timer Pizza Pro Scaduto!', options);
+      } catch (e) {}
+    }
+
+    function playAlarmBurst() {
+      try {
+        if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 600]);
+        unlockAudio();
+        const ctx = state.audioCtx;
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        [0, 0.25, 0.5].forEach((offset) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(1040, now + offset);
+          gain.gain.setValueAtTime(0.001, now + offset);
+          gain.gain.exponentialRampToValueAtTime(0.95, now + offset + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.19);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.2);
+        });
+      } catch (e) {}
     }
 
     function playAlarm() {
-      try {
-        if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 400]);
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator(), gain = ctx.createGain();
-        osc.type = 'sine'; osc.frequency.value = 880; gain.gain.value = 0.95;
-        osc.connect(gain); gain.connect(ctx.destination); osc.start();
-        setTimeout(() => { osc.stop(); ctx.close(); }, 600);
-      } catch (e) {}
+      stopAlarmLoop();
+      releaseWakeLock();
+      setTxt('timer-status-label', '⏰ TEMPO SCADUTO! Premi Pausa o Azzera');
+      triggerTimerNotification();
+      playAlarmBurst();
+      state.alarmLoopId = setInterval(playAlarmBurst, 1500);
+    }
+
+    function stopAlarmLoop() {
+      if (state.alarmLoopId) {
+        clearInterval(state.alarmLoopId);
+        state.alarmLoopId = null;
+      }
+      try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
     }
 
     function setTimerPreset(sec, label) {
       pauseTimer();
+      stopAlarmLoop();
       state.timerSec = Math.max(0, Number(sec) || 0);
+      state.timerEndAt = null;
       state.timerLabel = label || 'Timer Operativo';
       setTxt('timer-status-label', 'Impostato: ' + state.timerLabel);
       renderTimer();
@@ -814,16 +708,221 @@
     }
 
     function startTimer() {
+      unlockAudio();
+      stopAlarmLoop();
       if (state.timerId || state.timerSec <= 0) return;
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
+      requestWakeLock();
+      state.timerEndAt = Date.now() + state.timerSec * 1000;
+      setTxt('timer-status-label', 'In corso: ' + state.timerLabel + ' (schermo attivo)');
       state.timerId = setInterval(() => {
-        if (state.timerSec > 0) { state.timerSec -= 1; renderTimer(); }
-        else { pauseTimer(); playAlarm(); }
-      }, 1000);
+        const remaining = Math.max(0, Math.ceil((state.timerEndAt - Date.now()) / 1000));
+        state.timerSec = remaining;
+        renderTimer();
+        if (remaining <= 0) {
+          pauseTimer();
+          playAlarm();
+        }
+      }, 250);
     }
 
-    function pauseTimer() { if (state.timerId) { clearInterval(state.timerId); state.timerId = null; } }
-    function resetTimer() { pauseTimer(); state.timerSec = 0; renderTimer(); }
-    function toggleTimerFullscreen() { byId('timer-fullscreen-overlay')?.classList.toggle('hidden'); renderTimer(); }
+    function pauseTimer() {
+      stopAlarmLoop();
+      releaseWakeLock();
+      state.timerEndAt = null;
+      if (state.timerId) {
+        clearInterval(state.timerId);
+        state.timerId = null;
+      }
+    }
+
+    function resetTimer() {
+      pauseTimer();
+      stopAlarmLoop();
+      releaseWakeLock();
+      state.timerSec = 0;
+      state.timerEndAt = null;
+      setTxt('timer-status-label', 'Pronto · Seleziona un preset o imposta ore, minuti e secondi');
+      renderTimer();
+    }
+
+    function toggleTimerFullscreen() {
+      byId('timer-fullscreen-overlay')?.classList.toggle('hidden');
+      renderTimer();
+    }
+
+    function setScheduleMode(mode) {
+      state.scheduleMode = mode === 'free' ? 'free' : 'fixed';
+      const isFree = state.scheduleMode === 'free';
+      byId('btn-mode-fixed')?.classList.toggle('bg-orange-600', !isFree);
+      byId('btn-mode-fixed')?.classList.toggle('text-white', !isFree);
+      byId('btn-mode-free')?.classList.toggle('bg-orange-600', isFree);
+      byId('btn-mode-free')?.classList.toggle('text-white', isFree);
+      byId('free-submode-bar')?.classList.toggle('hidden', !isFree);
+      const isManual = isFree && state.freeSubMode === 'manual';
+      ['puntata-hours', 'fridge-hours', 'appretto-hours'].forEach((id) => {
+        const el = byId(id);
+        if (!el) return;
+        el.readOnly = !isManual;
+        el.classList.toggle('bg-stone-100', !isManual);
+        el.classList.toggle('bg-white', isManual);
+      });
+      setTxt('sec3-mode-badge', isFree ? ('Modalità: Tempi Liberi (' + (isManual ? 'Manuale' : 'Auto') + ')') : 'Modalità: Automatico — Orario Fisso');
+      updateAll();
+    }
+
+    function setFreeSubMode(sub) {
+      state.freeSubMode = sub === 'manual' ? 'manual' : 'auto';
+      const isManual = state.freeSubMode === 'manual';
+      byId('btn-free-auto')?.classList.toggle('bg-orange-700', !isManual);
+      byId('btn-free-auto')?.classList.toggle('text-white', !isManual);
+      byId('btn-free-manual')?.classList.toggle('bg-orange-700', isManual);
+      byId('btn-free-manual')?.classList.toggle('text-white', isManual);
+      setScheduleMode('free');
+    }
+
+    function setDimensionMode(mode) {
+      state.dimMode = mode === 'diameter' ? 'diameter' : 'weight';
+      const isDiam = state.dimMode === 'diameter';
+      const wEl = byId('ball-weight');
+      const dEl = byId('pizza-diameter');
+      if (wEl) { wEl.disabled = isDiam; wEl.classList.toggle('bg-stone-100', isDiam); wEl.classList.toggle('bg-white', !isDiam); }
+      if (dEl) { dEl.disabled = !isDiam; dEl.classList.toggle('bg-stone-100', !isDiam); dEl.classList.toggle('bg-white', isDiam); }
+      byId('lock-weight')?.classList.toggle('hidden', !isDiam);
+      byId('lock-diameter')?.classList.toggle('hidden', isDiam);
+      updateAll();
+    }
+
+    function onStyleChange() {
+      const style = STYLES[byId('style-select')?.value] || STYLES.nap_classica;
+      if (byId('ball-weight')) byId('ball-weight').value = style.ballWeight;
+      if (byId('pizza-diameter')) byId('pizza-diameter').value = style.diameter;
+      if (byId('hydration-input')) byId('hydration-input').value = style.hydro;
+      if (byId('salt-input')) byId('salt-input').value = style.salt;
+      if (byId('oil-input')) byId('oil-input').value = style.oil;
+      if (byId('stone-select')) byId('stone-select').value = style.defaultStone;
+      const stone = STONES[style.defaultStone] || STONES.sorrento;
+      if (byId('stone-target-input')) byId('stone-target-input').value = stone.defaultTemp;
+      if (byId('pyrometer-temp')) byId('pyrometer-temp').value = stone.defaultTemp;
+      updateAll();
+    }
+
+    function onStoneChange() {
+      const stone = STONES[byId('stone-select')?.value] || STONES.sorrento;
+      if (byId('stone-target-input')) byId('stone-target-input').value = stone.defaultTemp;
+      if (byId('pyrometer-temp')) byId('pyrometer-temp').value = stone.defaultTemp;
+      updateAll();
+    }
+
+    function applyDefaultStoneTarget() {
+      const stone = STONES[byId('stone-select')?.value] || STONES.sorrento;
+      if (byId('stone-target-input')) byId('stone-target-input').value = stone.defaultTemp;
+      updateAll();
+    }
+
+    function onDoughPresetChange() {
+      const preset = PRESETS[byId('flour-preset')?.value];
+      if (!preset) return;
+      if (byId('flour1-select')) byId('flour1-select').value = preset.f1;
+      if (byId('flour2-select')) byId('flour2-select').value = preset.f2;
+      if (byId('flour2-pct')) byId('flour2-pct').value = preset.f2Pct;
+      updateAll();
+    }
+
+    function applyOptimal(field) {
+      const style = STYLES[byId('style-select')?.value] || STYLES.nap_classica;
+      if (field === 'hydration' && byId('hydration-input')) byId('hydration-input').value = style.hydro;
+      if (field === 'salt' && byId('salt-input')) byId('salt-input').value = style.salt;
+      if (field === 'oil' && byId('oil-input')) byId('oil-input').value = style.oil;
+      updateAll();
+    }
+
+    function setTotalHoursPreset(h) {
+      if (byId('total-hours')) byId('total-hours').value = h;
+      updateAll();
+    }
+
+    function toggleBox() {
+      state.boxEnabled = !state.boxEnabled;
+      const btn = byId('btn-toggle-box');
+      if (btn) {
+        btn.textContent = state.boxEnabled ? 'Box: Attivato' : 'Box: Disattivato';
+        btn.className = state.boxEnabled
+          ? 'px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-700 text-white shadow'
+          : 'px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-stone-600 text-stone-100 shadow';
+      }
+      byId('box-fields-grid')?.classList.toggle('opacity-50', !state.boxEnabled);
+      updateAll();
+    }
+
+    function onBoxHoursChange(changed) {
+      const appr = Math.max(0, parseFloat(byId('appretto-hours')?.value) || 0);
+      const outEl = byId('box-outside-hours');
+      const inEl = byId('box-inside-hours');
+      if (changed === 'outside' && outEl && inEl) {
+        const outH = Math.max(0, Math.min(appr, parseFloat(outEl.value) || 0));
+        outEl.value = outH;
+        inEl.value = Math.max(0, Math.round((appr - outH) * 10) / 10);
+      } else if (outEl && inEl) {
+        const inH = Math.max(0, Math.min(appr, parseFloat(inEl.value) || 0));
+        inEl.value = inH;
+        outEl.value = Math.max(0, Math.round((appr - inH) * 10) / 10);
+      }
+      updateAll();
+    }
+
+    function toggleSweetMode() {
+      state.sweetMode = !state.sweetMode;
+      const btn = byId('btn-toggle-sweet');
+      if (btn) {
+        btn.textContent = state.sweetMode ? '🍫 Modalità Pizza Dolce / Nutella: ON' : '🍫 Modalità Pizza Dolce / Nutella: OFF';
+        btn.className = state.sweetMode
+          ? 'px-3.5 py-2 rounded-xl text-xs font-extrabold bg-amber-600 text-white shadow'
+          : 'px-3.5 py-2 rounded-xl text-xs font-extrabold bg-stone-800 text-stone-200 shadow';
+      }
+      byId('sweet-pizza-panel')?.classList.toggle('hidden', !state.sweetMode);
+      updateAll();
+    }
+
+    function togglePrintSheet(show) {
+      byId('print-sheet-wrapper')?.classList.toggle('hidden', !show);
+      if (show) updateAll();
+    }
+
+    function toggleCustomFlourPanel() { byId('custom-flour-panel')?.classList.toggle('hidden'); }
+    function prefillPetra3() {
+      if (byId('cf-name')) byId('cf-name').value = 'Petra 3';
+      if (byId('cf-w')) byId('cf-w').value = 330;
+      if (byId('cf-prot')) byId('cf-prot').value = 13.5;
+      if (byId('cf-pl')) byId('cf-pl').value = 0.60;
+    }
+    function recalcCustomFlourHydros() {}
+    function saveCustomFlour() { toggleCustomFlourPanel(); }
+    function exportCustomFlours() {}
+    function importCustomFlours() {}
+    function exportBackupJson() {
+      const data = {
+        style: byId('style-select')?.value,
+        stone: byId('stone-select')?.value,
+        balls: byId('num-balls')?.value,
+        weight: byId('ball-weight')?.value,
+        hydration: byId('hydration-input')?.value
+      };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'pizza-pro-backup.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+    function resetApp() {
+      if (byId('style-select')) byId('style-select').value = 'nap_classica';
+      onStyleChange();
+      resetTimer();
+    }
 
     function updateAll() {
       const style = STYLES[byId('style-select')?.value] || STYLES.nap_classica;
@@ -920,7 +1019,13 @@
       setTxt('rec-water-temp-display', fmtNum(recWaterTemp, 1) + ' °C');
       setTxt('rec-water-closure-sub', 'Chiusura attesa: ' + fmtNum(23.0, 1) + ' °C');
 
-      const realWater = parseFloat(byId('real-water-temp')?.value) || recWaterTemp;
+      const realWaterEl = byId('real-water-temp');
+      if (realWaterEl && state.lastAmbientTemp !== ambientTemp) {
+        realWaterEl.value = recWaterTemp.toFixed(1);
+        state.lastAmbientTemp = ambientTemp;
+      }
+
+      const realWater = parseFloat(realWaterEl?.value) || recWaterTemp;
       const wDiff = realWater - recWaterTemp;
       setTxt('real-water-feedback', Math.abs(wDiff) < 0.8 ? '✓ Acqua allineata al target' : (wDiff < 0 ? '❄ Acqua più fredda (' + fmtNum(wDiff, 1) + ' °C): chiusura più fresca' : '🔥 Acqua più calda (+' + fmtNum(wDiff, 1) + ' °C): chiusura più calda'));
 
@@ -1114,6 +1219,21 @@
       }
       try { updateAll(); } catch (err) { console.error(err); }
       renderTimer();
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          if (state.timerId && state.timerEndAt) {
+            requestWakeLock();
+            const remaining = Math.max(0, Math.ceil((state.timerEndAt - Date.now()) / 1000));
+            state.timerSec = remaining;
+            renderTimer();
+            if (remaining <= 0) {
+              pauseTimer();
+              playAlarm();
+            }
+          }
+        }
+      });
     });
   </script>
 </body>
