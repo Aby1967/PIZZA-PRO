@@ -562,6 +562,68 @@
       audioCtx: null
     };
 
+    const APP_STATE_KEY = 'pizza_pro_state_v1';
+    const PERSISTED_INPUT_IDS = [
+      'style-select', 'num-balls', 'scrap-grams', 'ball-weight', 'pizza-diameter',
+      'stone-select', 'stone-target-input', 'dough-type', 'dough-technique',
+      'flour-preset', 'flour1-select', 'flour2-select', 'flour2-pct',
+      'hydration-input', 'salt-input', 'oil-input', 'start-datetime', 'total-hours',
+      'use-fridge', 'fridge-temp', 'ambient-temp', 'puntata-hours', 'fridge-hours',
+      'appretto-hours', 'real-water-temp', 'probe-closure-temp', 'yeast-boost',
+      'box-real-ta', 'box-outside-hours', 'box-inside-hours', 'pyrometer-temp',
+      'sweet-pyrometer-temp'
+    ];
+
+    function saveAppStateToStorage() {
+      try {
+        const fields = {};
+        PERSISTED_INPUT_IDS.forEach((id) => {
+          const el = byId(id);
+          if (el) fields[id] = el.value;
+        });
+        const payload = {
+          fields,
+          scheduleMode: state.scheduleMode,
+          freeSubMode: state.freeSubMode,
+          dimMode: state.dimMode,
+          boxEnabled: state.boxEnabled,
+          sweetMode: state.sweetMode
+        };
+        localStorage.setItem(APP_STATE_KEY, JSON.stringify(payload));
+      } catch (e) { console.warn('Salvataggio stato locale non riuscito:', e); }
+    }
+
+    function loadAppStateFromStorage() {
+      try {
+        const raw = localStorage.getItem(APP_STATE_KEY);
+        if (!raw) return false;
+        const payload = JSON.parse(raw);
+        if (!payload || typeof payload !== 'object') return false;
+
+        if (payload.fields && typeof payload.fields === 'object') {
+          Object.keys(payload.fields).forEach((id) => {
+            const el = byId(id);
+            if (el && payload.fields[id] !== undefined) el.value = payload.fields[id];
+          });
+        }
+        if (payload.dimMode) setDimensionMode(payload.dimMode);
+        if (payload.scheduleMode === 'free') {
+          state.freeSubMode = payload.freeSubMode === 'manual' ? 'manual' : 'auto';
+          setScheduleMode('free');
+        }
+        if (typeof payload.boxEnabled === 'boolean' && payload.boxEnabled !== state.boxEnabled) {
+          toggleBox();
+        }
+        if (typeof payload.sweetMode === 'boolean' && payload.sweetMode !== state.sweetMode) {
+          toggleSweetMode();
+        }
+        return true;
+      } catch (e) {
+        console.warn('Ripristino stato locale non riuscito:', e);
+        return false;
+      }
+    }
+
     const byId = (id) => document.getElementById(id);
     const setTxt = (id, v) => { const el = byId(id); if (el) el.textContent = v; };
     const setHtml = (id, v) => { const el = byId(id); if (el) el.innerHTML = v; };
@@ -987,9 +1049,32 @@
       reader.readAsText(file);
     }
     function resetApp() {
+      try { localStorage.removeItem(APP_STATE_KEY); } catch (e) {}
+      state.scheduleMode = 'fixed';
+      state.freeSubMode = 'auto';
+      state.dimMode = 'weight';
+      if (state.sweetMode) toggleSweetMode();
+      if (!state.boxEnabled) toggleBox();
+      if (byId('num-balls')) byId('num-balls').value = 6;
+      if (byId('scrap-grams')) byId('scrap-grams').value = 25;
+      if (byId('flour-preset')) byId('flour-preset').value = 'caputo_pizzeria';
+      if (byId('flour1-select')) byId('flour1-select').value = 'caputo_pizzeria';
+      if (byId('flour2-select')) byId('flour2-select').value = 'none';
+      if (byId('flour2-pct')) byId('flour2-pct').value = 0;
+      if (byId('use-fridge')) byId('use-fridge').value = 'yes';
+      if (byId('fridge-temp')) byId('fridge-temp').value = 4;
+      if (byId('ambient-temp')) byId('ambient-temp').value = 21;
+      if (byId('total-hours')) byId('total-hours').value = 24;
+      if (byId('yeast-boost')) byId('yeast-boost').value = 'standard';
+      if (byId('box-real-ta')) byId('box-real-ta').value = 20;
+      if (byId('box-outside-hours')) byId('box-outside-hours').value = 2;
+      if (byId('box-inside-hours')) byId('box-inside-hours').value = 3;
       if (byId('style-select')) byId('style-select').value = 'nap_classica';
+      setScheduleMode('fixed');
+      setDimensionMode('weight');
       onStyleChange();
       resetTimer();
+      saveAppStateToStorage();
     }
 
     function updateAll() {
@@ -1275,19 +1360,28 @@
       `);
 
       setHtml('print-timeline-list', phases.map(p => `<div class="border-b border-stone-100 pb-2 print-break-avoid"><div class="flex justify-between font-bold text-stone-900"><span>Fase ${p.num} — ${p.title}</span><span class="tabular-nums">${p.time} (${p.dur})</span></div><p class="text-stone-600 mt-0.5 leading-snug">${p.detail}</p></div>`).join(''));
+      saveAppStateToStorage();
     }
 
     window.addEventListener('DOMContentLoaded', () => {
       if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('SW registration failed:', err));
+        navigator.serviceWorker.register('./service_worker_offline_cache.js').catch((err) => console.warn('SW registration failed:', err));
       }
       loadCustomFloursFromStorage();
+      const restored = loadAppStateFromStorage();
       const printWrapper = byId('print-sheet-wrapper');
       if (printWrapper) printWrapper.classList.add('hidden');
       const startEl = byId('start-datetime');
       if (startEl && !startEl.value) {
         const now = new Date();
         startEl.value = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0') + 'T' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+      }
+      if (!restored) {
+        const style = STYLES[byId('style-select')?.value] || STYLES.nap_classica;
+        const stone = STONES[byId('stone-select')?.value] || STONES.sorrento;
+        state.lastAmbientTemp = parseFloat(byId('ambient-temp')?.value) || 21;
+        if (byId('stone-target-input')) byId('stone-target-input').value = stone.defaultTemp;
+        if (byId('pyrometer-temp')) byId('pyrometer-temp').value = style.targetTemp;
       }
       try { updateAll(); } catch (err) { console.error(err); }
       renderTimer();
