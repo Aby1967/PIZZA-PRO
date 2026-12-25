@@ -321,17 +321,31 @@
         <div>
           <div class="flex items-center justify-between text-xs mb-1">
             <label for="total-hours" class="font-bold text-stone-700">Ore Totali (h)</label>
-            <div class="flex gap-1">
-              <button type="button" onclick="setTotalHoursPreset(8)" class="px-1.5 py-0.5 rounded bg-stone-100 font-bold">8h</button>
-              <button type="button" onclick="setTotalHoursPreset(24)" class="px-1.5 py-0.5 rounded bg-stone-100 font-bold">24h</button>
-              <button type="button" onclick="setTotalHoursPreset(48)" class="px-1.5 py-0.5 rounded bg-stone-100 font-bold">48h</button>
+            <div class="flex flex-wrap gap-1">
+              <button type="button" onclick="setTotalHoursPreset(3)" class="px-1.5 py-0.5 rounded bg-stone-100 hover:bg-stone-200 font-bold">3h</button>
+              <button type="button" onclick="setTotalHoursPreset(8)" class="px-1.5 py-0.5 rounded bg-stone-100 hover:bg-stone-200 font-bold">8h</button>
+              <button type="button" onclick="setTotalHoursPreset(12)" class="px-1.5 py-0.5 rounded bg-stone-100 hover:bg-stone-200 font-bold">12h</button>
+              <button type="button" onclick="setTotalHoursPreset(24)" class="px-1.5 py-0.5 rounded bg-stone-100 hover:bg-stone-200 font-bold">24h</button>
+              <button type="button" onclick="setTotalHoursPreset(48)" class="px-1.5 py-0.5 rounded bg-stone-100 hover:bg-stone-200 font-bold">48h</button>
+              <button type="button" onclick="setTotalHoursPreset(72)" class="px-1.5 py-0.5 rounded bg-stone-100 hover:bg-stone-200 font-bold">72h</button>
             </div>
           </div>
-          <input id="total-hours" type="number" min="4" max="120" value="24" oninput="updateAll()" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm font-bold" />
+          <input id="total-hours" type="number" min="3" max="120" value="24" oninput="updateAll()" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm font-bold" />
         </div>
         <div class="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5">
           <div class="text-[10px] font-extrabold uppercase text-emerald-800">Prima Infornata Prevista</div>
           <div id="first-bake-display" class="text-base font-black text-emerald-950">--/-- --:--</div>
+        </div>
+      </div>
+
+      <div class="rounded-2xl bg-stone-50 border border-stone-200 p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <span class="text-xs font-extrabold uppercase text-stone-800">Gestione Lievitazione &amp; Staglio</span>
+          <p class="text-[11px] text-stone-600">Scegli se porzionare i panetti prima del frigo oppure far maturare la massa intera.</p>
+        </div>
+        <div class="inline-flex rounded-xl bg-stone-200 p-1">
+          <button type="button" id="btn-ferment-precoce" onclick="setFermentMode('precoce')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-stone-900 text-white transition">Staglio Precoce (Panetti subito)</button>
+          <button type="button" id="btn-ferment-massa" onclick="setFermentMode('massa')" class="px-3 py-1.5 rounded-lg text-xs font-bold text-stone-700 hover:text-stone-900 transition">Lievitazione in Massa</button>
         </div>
       </div>
 
@@ -478,6 +492,29 @@
       <div class="space-y-3"><h3 class="text-xs font-black uppercase text-stone-900 border-b border-stone-200 pb-1.5">3. Cronoprogramma Completo delle 7 Fasi</h3><div id="print-timeline-list" class="space-y-2.5 text-xs"></div></div>
     </div>
   </div>
+
+  <script>
+    // Fallback solo per l'anteprima isolata di index_part1_2.html:
+    // quando è unito a index_part3_4.html, viene usata la funzione completa.
+    if (typeof window.setFermentMode !== 'function') {
+      window.setFermentMode = function (mode) {
+        const isMassa = mode === 'massa';
+        const btnP = document.getElementById('btn-ferment-precoce');
+        const btnM = document.getElementById('btn-ferment-massa');
+        if (btnP) {
+          btnP.classList.toggle('bg-stone-900', !isMassa);
+          btnP.classList.toggle('text-white', !isMassa);
+          btnP.classList.toggle('text-stone-700', isMassa);
+        }
+        if (btnM) {
+          btnM.classList.toggle('bg-stone-900', isMassa);
+          btnM.classList.toggle('text-white', isMassa);
+          btnM.classList.toggle('text-stone-700', !isMassa);
+        }
+        if (typeof window.updateAll === 'function') window.updateAll();
+      };
+    }
+  </script>
 <script>
     const STYLES = {
       nap_classica:  { name: 'Napoletana Classica',       coeff: 0.365, ballWeight: 260, diameter: 30, hydro: 62, salt: 2.8, oil: 0,   bakeMin: 90,  bakeMax: 100, defaultStone: 'sorrento',       targetTemp: 455, idealW: [250, 290] },
@@ -551,6 +588,7 @@
       scheduleMode: 'fixed',
       freeSubMode: 'auto',
       dimMode: 'weight',
+      fermentMode: 'precoce',
       boxEnabled: true,
       sweetMode: false,
       timerSec: 0,
@@ -586,6 +624,7 @@
           scheduleMode: state.scheduleMode,
           freeSubMode: state.freeSubMode,
           dimMode: state.dimMode,
+          fermentMode: state.fermentMode,
           boxEnabled: state.boxEnabled,
           sweetMode: state.sweetMode
         };
@@ -607,6 +646,7 @@
           });
         }
         if (payload.dimMode) setDimensionMode(payload.dimMode);
+        if (payload.fermentMode) setFermentMode(payload.fermentMode);
         if (payload.scheduleMode === 'free') {
           state.freeSubMode = payload.freeSubMode === 'manual' ? 'manual' : 'auto';
           setScheduleMode('free');
@@ -857,17 +897,15 @@
       updateAll();
     }
 
-    function onStyleChange() {
-      const style = STYLES[byId('style-select')?.value] || STYLES.nap_classica;
-      if (byId('ball-weight')) byId('ball-weight').value = style.ballWeight;
-      if (byId('pizza-diameter')) byId('pizza-diameter').value = style.diameter;
-      if (byId('hydration-input')) byId('hydration-input').value = style.hydro;
-      if (byId('salt-input')) byId('salt-input').value = style.salt;
-      if (byId('oil-input')) byId('oil-input').value = style.oil;
-      if (byId('stone-select')) byId('stone-select').value = style.defaultStone;
-      const stone = STONES[style.defaultStone] || STONES.sorrento;
-      if (byId('stone-target-input')) byId('stone-target-input').value = stone.defaultTemp;
-      if (byId('pyrometer-temp')) byId('pyrometer-temp').value = stone.defaultTemp;
+    function setFermentMode(mode) {
+      state.fermentMode = mode === 'massa' ? 'massa' : 'precoce';
+      const isMassa = state.fermentMode === 'massa';
+      byId('btn-ferment-precoce')?.classList.toggle('bg-stone-900', !isMassa);
+      byId('btn-ferment-precoce')?.classList.toggle('text-white', !isMassa);
+      byId('btn-ferment-precoce')?.classList.toggle('text-stone-700', isMassa);
+      byId('btn-ferment-massa')?.classList.toggle('bg-stone-900', isMassa);
+      byId('btn-ferment-massa')?.classList.toggle('text-white', isMassa);
+      byId('btn-ferment-massa')?.classList.toggle('text-stone-700', !isMassa);
       updateAll();
     }
 
@@ -1053,6 +1091,7 @@
       state.scheduleMode = 'fixed';
       state.freeSubMode = 'auto';
       state.dimMode = 'weight';
+      state.fermentMode = 'precoce';
       if (state.sweetMode) toggleSweetMode();
       if (!state.boxEnabled) toggleBox();
       if (byId('num-balls')) byId('num-balls').value = 6;
@@ -1072,6 +1111,7 @@
       if (byId('style-select')) byId('style-select').value = 'nap_classica';
       setScheduleMode('fixed');
       setDimensionMode('weight');
+      setFermentMode('precoce');
       onStyleChange();
       resetTimer();
       saveAppStateToStorage();
@@ -1136,7 +1176,7 @@
       const useFridge = byId('use-fridge')?.value === 'yes';
       const fridgeTemp = parseFloat(byId('fridge-temp')?.value) || 5;
       const ambientTemp = parseFloat(byId('ambient-temp')?.value) || 21;
-      const totalHours = Math.max(4, parseFloat(byId('total-hours')?.value) || 24);
+      const totalHours = Math.max(3, parseFloat(byId('total-hours')?.value) || 24);
       let puntataHours = parseFloat(byId('puntata-hours')?.value) || 0;
       let fridgeHours = parseFloat(byId('fridge-hours')?.value) || 0;
       let apprettoHours = parseFloat(byId('appretto-hours')?.value) || 0;
@@ -1257,18 +1297,18 @@
             ? 'Poolish (prefermento liquido al 100% d\'acqua, 12–16 h a TA/frigo): '
             : 'Diretto: ');
 
-        let techDesc = 'Metodo Classico: Impasto continuo fino a incordatura: inserisci lievito, sale a metà lavorazione e acqua residua a filo.';
+        let techDesc = 'Metodo Classico Continuo (idratazione ideale 55–65%, impasti sostenuti): scioglimento lievito e inserimento graduale farina + sale (3–5 min), poi lavorazione continua sul banco per 12–15 min con spinta e ribaltamento fino a incordatura. Controllo immediato; attrito ~3 °C.';
         if (tech === 'ibrido') {
-          techDesc = 'Metodo Due Tempi (Ibrido): Primo impasto parziale, riposo breve e secondo inserimento di acqua/sale per massimizzare estensibilità.';
+          techDesc = 'Metodo Due Tempi / Ibrido (consigliato 60–68%, es. 63%): 1a) Amalgama in ciotola (3–5 min) finché non resta farina libera (sale a metà); 1b) Riposo coperto 15–20 min; 1c) Banco 5–7 min senza spolvero fino a massa setosa; 1d) 1 piega opzionale a +20 min. Dimezza la fatica e non altera l\'idratazione.';
         } else if (tech === 'noknead') {
-          techDesc = 'Metodo No-Knead: Mescola solo fino ad assorbimento delle polveri; sostituisci l\'impastamento con 3–4 serie di pieghe delicate.';
+          techDesc = 'Metodo No-Knead (idratazione ideale 68–78%+, poco efficace sotto il 65%): miscelazione grossolana in ciotola (2–3 min), riposo coperto 20–30 min, poi 3–4 serie di pieghe stretch & fold / coil fold in ciotola ogni 25–30 min. Zero fatica, minimo attrito (~1 °C).';
         }
 
         techNoteEl.textContent = typePrefix + techDesc;
       }
 
-      const f1Min = tech === 'noknead' ? 5 : (tech === 'ibrido' ? 30 : 25);
-      const f2Min = tech === 'noknead' ? 60 : 45;
+      const f1Min = tech === 'noknead' ? 3 : (tech === 'ibrido' ? 28 : 18);
+      const f2Min = tech === 'noknead' ? 95 : (tech === 'ibrido' ? 25 : 30);
       const f3Min = Math.max(15, Math.round(puntataHours * 60) - f1Min - f2Min);
       const fridgeMins = Math.round(fridgeHours * 60);
       const apprettoMins = Math.round(apprettoHours * 60);
@@ -1281,33 +1321,55 @@
       const tPreStart = new Date(tBake.getTime() - 35 * 60000);
       setTxt('first-bake-display', fmtFullDt(tBake));
 
-      let f1Title = 'Preparazione Dosi & Impasto Classico (' + doughType.toUpperCase() + ')';
-      let f1Detail = 'Dedica circa ' + f1Min + ' min alla preparazione e all\'impastamento: pesa farina (' + flourGrams + ' g), acqua (' + waterGrams + ' g), sale (' + fmtNum(saltGrams, 1) + ' g) per ' + numBalls + ' panetti da ' + ballWeight + ' g (più ' + scrapGrams + ' g di scarto/tara). Versa circa l\'80% dell\'acqua sulla farina (8–10 min di primo assorbimento), inserisci il lievito (' + fmtNum(yeastLbf, 2) + ' g LBF), unisci il sale a metà lavorazione e il resto dell\'acqua a filo fino a ottenere un impasto liscio, elastico e ben incordato intorno ai 22–24 °C.';
+      let f1Title = 'Preparazione Dosi & Impasto Classico Continuo (' + doughType.toUpperCase() + ')';
+      let f1Detail = 'Idratazione ideale 55–65% (impasti sostenuti). Tempistiche totali ~' + f1Min + ' min: (1) 3–5 min in ciotola per sciogliere ' + fmtNum(yeastLbf, 2) + ' g di LBF nell\'acqua (' + waterGrams + ' g) e inserire gradualmente farina (' + flourGrams + ' g) e sale (' + fmtNum(saltGrams, 1) + ' g) per ' + numBalls + ' panetti da ' + ballWeight + ' g (+' + scrapGrams + ' g scarto). (2) 12–15 min di lavorazione continua sul banco con spinta e ribaltamento fino a completa incordatura. Attenzione all\'attrito manuale (~3 °C): appena chiudi la palla unica, misura con sonda a spillo al cuore puntando a 21–24,5 °C.';
       if (tech === 'ibrido') {
-        f1Title = 'Impasto Ibrido Due Tempi (' + doughType.toUpperCase() + ')';
-        f1Detail = 'Dedica circa 30 min divisi in due tempi: pesa farina (' + flourGrams + ' g), acqua (' + waterGrams + ' g), sale (' + fmtNum(saltGrams, 1) + ' g) per ' + numBalls + ' panetti da ' + ballWeight + ' g (più ' + scrapGrams + ' g di scarto). Nel 1° tempo idrata la farina con ~75–80% dell\'acqua e il lievito (' + fmtNum(yeastLbf, 2) + ' g LBF) fino a un impasto grezzo; riposa 15–20 min; nel 2° tempo chiudi con sale e acqua residua a filo fino a ottenere una maglia elastica a ~22–24 °C.';
+        f1Title = 'Impasto Ibrido in Due Tempi — Assenza di Spolvero (' + doughType.toUpperCase() + ')';
+        f1Detail = 'Consigliato al 60–68% (es. Caputo Pizzeria 63%, Vesuvio). Tempistiche totali ~' + f1Min + ' min: (1a) 3–5 min in ciotola: unisci acqua (' + waterGrams + ' g), lievito (' + fmtNum(yeastLbf, 2) + ' g LBF) e farina (' + flourGrams + ' g) con il sale (' + fmtNum(saltGrams, 1) + ' g) a metà inserimento, mescolando solo finché scompare la farina libera. (1b) 15–20 min di riposo coperto: l\'amido assorbe acqua e le proteine si allineano spontaneamente. (1c) 5–7 min sul banco SENZA spolvero fino a massa liscia e setosa (la semola rimacinata si usa solo in stesura finale). Misura subito la T° al cuore con sonda a spillo (target 21–24,5 °C).';
       } else if (tech === 'noknead') {
-        f1Title = 'Mescolamento No-Knead (' + doughType.toUpperCase() + ')';
-        f1Detail = 'Metodo No-Knead (nessun impastamento meccanico): pesa farina (' + flourGrams + ' g), acqua (' + waterGrams + ' g), sale (' + fmtNum(saltGrams, 1) + ' g) per ' + numBalls + ' panetti da ' + ballWeight + ' g (più ' + scrapGrams + ' g di scarto). Sciogli il lievito (' + fmtNum(yeastLbf, 2) + ' g LBF) nell\'acqua, aggiungi farina e sale e mescola con cucchiaio o mano per 5 minuti solo finché non restano grumi asciutti. Non serve incordare ora: la struttura si formerà con le pieghe in Fase 2.';
+        f1Title = 'Miscelazione No-Knead — Senza Impastamento (' + doughType.toUpperCase() + ')';
+        f1Detail = 'Ideale per alte idratazioni 68–78%+ (poco efficace sotto il 65% perché resta più rustico). Tempistiche fase 1: 2–3 min in ciotola per una miscelazione grossolana di acqua (' + waterGrams + ' g), lievito (' + fmtNum(yeastLbf, 2) + ' g LBF), farina (' + flourGrams + ' g) e sale (' + fmtNum(saltGrams, 1) + ' g) per ' + numBalls + ' panetti da ' + ballWeight + ' g (+' + scrapGrams + ' g scarto). Non lavorare mai sul banco: la maglia glutinica si formerà nella Fase 2 con il riposo e le pieghe. Minimo riscaldamento meccanico (~1 °C).';
       }
       if (doughType === 'biga') f1Detail = 'Prepara la Biga (45% idratazione) 16–20 h prima a 16–18 °C, poi rinfresca in chiusura. ' + f1Detail;
       else if (doughType === 'poolish') f1Detail = 'Prepara il Poolish (100% idratazione) 12–16 h prima, poi uniscilo all\'impasto. ' + f1Detail;
 
+      const f2Title = tech === 'noknead'
+        ? 'Riposo & 3–4 Serie di Pieghe in Ciotola (Stretch & Fold / Coil Fold)'
+        : (tech === 'ibrido' ? 'Riposo Coperto & 1 Piega Opzionale di Rinforzo' : 'Riposo Breve & Rilassamento Glutine');
+      const f2Summary = tech === 'noknead'
+        ? '3–4 giri di pieghe ogni 25–30 min in ciotola (tot. ~' + f2Min + ' min)'
+        : (tech === 'ibrido' ? 'Riposo coperto ~20 min + 1 piega opzionale' : 'Rilassamento massa ~' + f2Min + ' min prima dello staglio');
+      const f2Detail = tech === 'noknead'
+        ? 'Esegui 3–4 serie di pieghe stretch & fold o coil fold direttamente in ciotola ogni 25–30 min (coprendo tra un giro e l\'altro) finché la massa risulta liscia ed elastica. Al termine misura la T° al cuore con sonda a spillo (target 21–24,5 °C).'
+        : (tech === 'ibrido'
+          ? 'Lascia riposare la massa coperta per ~20 min per rilassare la maglia glutinica; se serve più tenuta esegui 1 piega di rinforzo opzionale prima di passare alla Fase 3.'
+          : 'Lascia riposare l\'impasto coperto per ~' + f2Min + ' min in modo che il glutine si rilassi dopo la lavorazione continua sul banco, facilitando la pirlatura.');
+      const isMassa = state.fermentMode === 'massa';
+      const f3Title = isMassa
+        ? 'Lievitazione in Massa (Puntatura Unica pre-frigo)'
+        : 'Staglio Precoce (' + numBalls + ' panetti × ' + ballWeight + ' g)';
+      const f3Summary = isMassa
+        ? 'Massa intera in contenitore ermetico a ~' + fmtNum(ambientTemp, 1) + ' °C · Lo staglio avverrà a freddo dopo il frigo'
+        : 'Formatura immediata di ' + numBalls + ' panetti da ' + ballWeight + ' g con pirlatura sigillata a ~' + fmtNum(ambientTemp, 1) + ' °C';
+      const f3Detail = isMassa
+        ? 'Pirla la massa unica e riponila in un contenitore ermetico leggermente oliato o pulito per tutta la puntata e la sosta in frigo. Occupa meno spazio e sviluppa una maglia glutinica più tenace (cornicione più pronunciato e alveolato). Riposo residuo a ~' + fmtNum(ambientTemp, 1) + ' °C per ' + fmtNum(f3Min / 60, 1) + ' h (' + f3Min + ' min).'
+        : 'Dopo 20–30 min di puntatura breve, porziona l\'impasto in ' + numBalls + ' panetti da ' + ballWeight + ' g eseguendo una pirlatura ben sigillata prima del frigo. I panetti saranno molto rilassati e comodi il giorno della pizzata (basta estrarli prima dell\'appretto). Riposo residuo a ~' + fmtNum(ambientTemp, 1) + ' °C per ' + fmtNum(f3Min / 60, 1) + ' h (' + f3Min + ' min).';
+
       const phases = [
-        { num: 1, title: f1Title, time: fmtClock(tStart) + ' → ' + fmtClock(tF1End), dur: f1Min + ' min', sec: f1Min * 60, summary: 'Lavorazione ' + f1Min + ' min · Farina ' + flourGrams + ' g · Acqua ' + waterGrams + ' g (' + fmtNum(hydroPct, 1) + '%) · Sale ' + fmtNum(saltGrams, 1) + ' g', detail: f1Detail },
-        { num: 2, title: tech === 'noknead' ? 'Pieghe in Ciotola (Stretch & Fold)' : 'Riposo in Massa & Giro di Pieghe', time: fmtClock(tF1End) + ' → ' + fmtClock(tF2End), dur: f2Min + ' min', sec: f2Min * 60, summary: 'Durata ' + f2Min + ' min totali (3–4 serie ogni 15–20 min a ~' + fmtNum(ambientTemp, 1) + ' °C) · Rafforzamento maglia glutinica', detail: tech === 'noknead' ? 'Nel metodo No-Knead copri la ciotola e fai 3 o 4 serie di pieghe stretch & fold direttamente in ciotola con le mani leggermente umide, a intervalli di 15–20 minuti a ~' + fmtNum(ambientTemp, 1) + ' °C. Ogni giro solleva il bordo dell\'impasto e ripiegalo verso il centro per 4 lati: vedrai la pasta diventare liscia e tenace senza mai impastarla.' : 'Copri la ciotola con pellicola o canovaccio umido per ' + f2Min + ' minuti totali a temperatura ambiente (~' + fmtNum(ambientTemp, 1) + ' °C). Esegui 2 o 3 giri di pieghe (circa 2–3 minuti per giro, in ciotola o slap & fold sul banco) a intervalli di 15–20 minuti per distendere le tensioni, uniformare la temperatura interna e consolidare la struttura senza strappare il glutine.' },
-        { num: 3, title: 'Staglio in Panetti (' + numBalls + ' pz × ' + ballWeight + ' g)', time: fmtClock(tF2End) + ' → ' + fmtClock(tF3End), dur: fmtNum(f3Min / 60, 1) + ' h (' + f3Min + ' min)', sec: f3Min * 60, summary: 'Porzionatura ~10–15 min + riposo ' + fmtNum(f3Min / 60, 1) + ' h (' + f3Min + ' min) a ~' + fmtNum(ambientTemp, 1) + ' °C', detail: 'In circa 10–15 minuti dividi l\'impasto in ' + numBalls + ' porzioni da circa ' + ballWeight + ' g, pirla ciascun panetto sul piano con movimento circolare per creare una tensione superficiale uniforme senza pizzicare il fondo e lasciali riposare per ' + fmtNum(f3Min / 60, 1) + ' h (' + f3Min + ' minuti totali) a ~' + fmtNum(ambientTemp, 1) + ' °C.' },
-        { num: 4, title: 'Maturazione Controllata in Frigorifero', time: fmtFullDt(tF3End) + ' → ' + fmtFullDt(tFridgeEnd), dur: fmtNum(fridgeHours, 1) + ' h (' + fridgeMins + ' min · ' + fmtNum(fridgeTemp, 1) + ' °C)', sec: fridgeMins * 60, summary: useFridge ? 'Sosta in frigo a ' + fmtNum(fridgeTemp, 1) + ' °C per ' + fmtNum(fridgeHours, 1) + ' h (' + fridgeMins + ' min) · Rallenta il lievito e favorisce gli aromi' : 'Saltata (Solo Temperatura Ambiente)', detail: useFridge ? 'Riponi i contenitori ben sigillati in frigorifero a ' + fmtNum(fridgeTemp, 1) + ' °C per ' + fmtNum(fridgeHours, 1) + ' h (' + fridgeMins + ' minuti complessivi): il freddo frena l\'attività del lievito mentre proseguono l\'idratazione profonda degli amidi e la maturazione aromatica. Evita zone del frigo troppo vicine alla parete ghiacciata.' : 'Nessuna sosta in frigo selezionata: l\'impasto procede direttamente a temperatura ambiente.' },
-        { num: 5, title: 'Appretto Finale (Recupero & Rilassamento)', time: fmtFullDt(tFridgeEnd) + ' → ' + fmtFullDt(tBake), dur: fmtNum(apprettoHours, 1) + ' h (' + apprettoMins + ' min)', sec: apprettoMins * 60, summary: 'Appretto di ' + fmtNum(apprettoHours, 1) + ' h (' + apprettoMins + ' min) per ' + style.name + (state.boxEnabled ? ' · Box attivo (' + fmtNum(boxTargetTemp, 1) + ' °C)' : ' · A TA (~' + fmtNum(ambientTemp, 1) + ' °C)'), detail: state.boxEnabled ? 'Estrai i panetti ' + fmtNum(apprettoHours, 1) + ' h (' + apprettoMins + ' minuti) prima di infornare per farli acclimatare e completare la spinta finale fino a renderli soffici ed estensibili per lo stile ' + style.name + '. Gestione Box attiva: prevedi ' + fmtNum(boxOutH, 1) + ' h a temperatura ambiente e ' + fmtNum(boxInH, 1) + ' h nel box impostato a ' + fmtNum(boxTargetTemp, 1) + ' °C senza creare condensa diretta sui panetti.' : 'Estrai i panetti ' + fmtNum(apprettoHours, 1) + ' h (' + apprettoMins + ' minuti) prima di infornare per farli acclimatare, rilassare e completare la spinta finale fino a renderli soffici ed estensibili per lo stile ' + style.name + '. Controlla il volume negli ultimi 30 minuti: devono risultare gonfi, morbidi al tatto e privi di pelle secca in superficie.' },
-        { num: 6, title: 'Preriscaldamento Forno & Pietra (' + stone.name + ')', time: fmtClock(tPreStart) + ' → ' + fmtClock(tBake), dur: '35 min', sec: 2100, summary: 'Preriscaldamento 35 min · Target pietra ' + targetTemp + ' °C · Cielo ' + stone.preTop + ' / Platea ' + stone.preBot, detail: 'Avvia il preriscaldamento del forno 35 minuti prima dell\'infornata impostando Cielo su ' + stone.preTop + ' e Platea su ' + stone.preBot + ' per portare in temperatura la pietra ' + stone.name + ' (range di sicurezza fino a ' + stone.maxSafe + ' °C). Misura il centro della platea con il pirometro a infrarossi e attendi che il calore sia omogeneo prima di infornare la prima pizza.' },
-        { num: 7, title: 'Stesura, Infornata & Cottura (' + dynBake + ')', time: 'Dalle ' + fmtClock(tBake), dur: dynBake, sec: style.bakeMax, summary: 'Stesura ~1–2 min · Cottura ' + dynBake + ' a ' + targetTemp + ' °C · Cielo ' + stone.bakeTop + ' / Platea ' + stone.bakeBot + ' (Pausa: Cielo ' + stone.holdTop + ' / Platea ' + stone.holdBot + ')', detail: 'Spolvera il banco con farina o semola rimacinata, stendi il panetto in circa 1–2 minuti spingendo l\'aria dal centro verso il bordo con i polpastrelli per formare il cornicione senza schiacciarlo. Condisci in modo rapido ed equilibrato, inforna a ' + targetTemp + ' °C con Cielo su ' + stone.bakeTop + ' e Platea su ' + stone.bakeBot + ' per ' + dynBake + ' ruotando la pizza per dorarla uniformemente; tra una pizza e l\'altra porta le resistenze in mantenimento (Cielo ' + stone.holdTop + ' / Platea ' + stone.holdBot + ') per non surriscaldare la pietra.' }
+        { num: 1, title: f1Title, time: fmtClock(tStart) + ' → ' + fmtClock(tF1End), dur: f1Min + ' min', sec: f1Min * 60, summary: 'Lavorazione ~' + f1Min + ' min · Farina ' + flourGrams + ' g · Acqua ' + waterGrams + ' g (' + fmtNum(hydroPct, 1) + '%) · Sale ' + fmtNum(saltGrams, 1) + ' g', detail: f1Detail },
+        { num: 2, title: f2Title, time: fmtClock(tF1End) + ' → ' + fmtClock(tF2End), dur: f2Min + ' min', sec: f2Min * 60, summary: f2Summary, detail: f2Detail },
+        { num: 3, title: f3Title, time: fmtClock(tF2End) + ' → ' + fmtClock(tF3End), dur: fmtNum(f3Min / 60, 1) + ' h (' + f3Min + ' min)', sec: f3Min * 60, summary: f3Summary, detail: f3Detail },
+        { num: 4, title: 'Maturazione Controllata in Frigorifero', time: fmtFullDt(tF3End) + ' → ' + fmtFullDt(tFridgeEnd), dur: fmtNum(fridgeHours, 1) + ' h (' + fridgeMins + ' min · ' + fmtNum(fridgeTemp, 1) + ' °C)', sec: fridgeMins * 60, summary: useFridge ? 'Sosta in frigo a ' + fmtNum(fridgeTemp, 1) + ' °C per ' + fmtNum(fridgeHours, 1) + ' h (' + fridgeMins + ' min) · Rallenta il lievito e favorisce gli aromi' : 'Saltata (Solo Temperatura Ambiente)', detail: useFridge ? 'Riponi ' + (isMassa ? 'il contenitore ermetico con la massa unica' : 'i singoli panetti già porzionati in contenitori chiusi') + ' in frigorifero a ' + fmtNum(fridgeTemp, 1) + ' °C per ' + fmtNum(fridgeHours, 1) + ' h (' + fridgeMins + ' min complessivi): il freddo frena l\'attività del lievito mentre proseguono l\'idratazione degli amidi e la maturazione aromatica.' : 'Nessuna sosta in frigo selezionata: l\'impasto procede direttamente a temperatura ambiente.' },
+        { num: 5, title: 'Appretto Finale (Recupero & Rilassamento)', time: fmtFullDt(tFridgeEnd) + ' → ' + fmtFullDt(tBake), dur: fmtNum(apprettoHours, 1) + ' h (' + apprettoMins + ' min)', sec: apprettoMins * 60, summary: 'Appretto di ' + fmtNum(apprettoHours, 1) + ' h (' + apprettoMins + ' min) per ' + style.name + (state.boxEnabled ? ' · Box attivo (' + fmtNum(boxTargetTemp, 1) + ' °C)' : ' · A TA (~' + fmtNum(ambientTemp, 1) + ' °C)'), detail: state.boxEnabled ? (isMassa ? 'Estrai la massa dal frigo, dedica 15 min iniziali a staglio e pirlatura dei ' + numBalls + ' panetti a pasta fresca, poi lascia acclimatare per ' : 'Estrai i panetti ') + fmtNum(apprettoHours, 1) + ' h (' + apprettoMins + ' min) prima di infornare. Gestione Box attiva: ' + fmtNum(boxOutH, 1) + ' h a temperatura ambiente e ' + fmtNum(boxInH, 1) + ' h nel box impostato a ' + fmtNum(boxTargetTemp, 1) + ' °C.' : (isMassa ? 'Estrai la massa dal frigo, dedica 15 min iniziali a staglio e pirlatura dei ' + numBalls + ' panetti a pasta fresca, poi lascia acclimatare a contenitore chiuso per ' : 'Estrai i panetti ') + fmtNum(apprettoHours, 1) + ' h (' + apprettoMins + ' min) prima di infornare e lascia acclimatare a contenitore chiuso.' },
+        { num: 6, title: 'Preriscaldamento Forno & Pietra (' + stone.name + ')', time: fmtClock(tPreStart) + ' → ' + fmtClock(tBake), dur: '35 min', sec: 2100, summary: 'Preriscaldamento 35 min · Target pietra ' + targetTemp + ' °C · Cielo ' + stone.preTop + ' / Platea ' + stone.preBot, detail: 'Avvia il preriscaldamento del forno 35 minuti prima dell\'infornata impostando Cielo su ' + stone.preTop + ' e Platea su ' + stone.preBot + ' per portare in temperatura la pietra ' + stone.name + ' (range di sicurezza fino a ' + stone.maxSafe + ' °C). Misura il centro della platea con il pirometro a infrarossi.' },
+        { num: 7, title: 'Stesura, Infornata & Cottura (' + dynBake + ')', time: 'Dalle ' + fmtClock(tBake), dur: dynBake, sec: style.bakeMax, summary: 'Stesura ~1–2 min su semola rimacinata · Cottura ' + dynBake + ' a ' + targetTemp + ' °C · Cielo ' + stone.bakeTop + ' / Platea ' + stone.bakeBot, detail: 'Usa un leggero spolvero di semola rimacinata esclusivamente in stesura finale (1–2 min). Condisci e inforna a ' + targetTemp + ' °C con Cielo su ' + stone.bakeTop + ' e Platea su ' + stone.bakeBot + ' per ' + dynBake + '; tra una pizza e l\'altra porta le resistenze in mantenimento (Cielo ' + stone.holdTop + ' / Platea ' + stone.holdBot + ').' }
       ];
 
       setHtml('timer-phase-presets', phases.map(p => `<button type="button" onclick="setTimerPreset(${p.sec}, 'F${p.num} · ${p.dur}')" class="px-2.5 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-700 text-[11px] font-bold text-stone-200">F${p.num} · ${p.dur}</button>`).join(''));
       setHtml('timeline-container', phases.map(p => `<div class="rounded-2xl border border-stone-200 bg-stone-50 p-4 space-y-1.5 print-break-avoid"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2.5"><span class="w-6 h-6 rounded-full bg-stone-900 text-white text-xs font-extrabold flex items-center justify-center">${p.num}</span><h3 class="text-sm font-extrabold text-stone-900">${p.title}</h3></div><div class="flex items-center gap-2 text-xs"><span class="font-bold text-stone-600 tabular-nums">${p.time}</span><span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-extrabold">${p.dur}</span></div></div><div class="text-xs font-bold text-orange-800">${p.summary}</div><p class="text-xs text-stone-700 leading-relaxed">${p.detail}</p></div>`).join(''));
 
       const doughLabel = doughType === 'biga' ? 'Biga' : (doughType === 'poolish' ? 'Poolish' : 'Diretto');
-      const techLabel = tech === 'ibrido' ? 'ibrido' : (tech === 'noknead' ? 'no-knead' : 'classico');
+      const techLabel = tech === 'ibrido' ? 'Ibrido Due Tempi' : (tech === 'noknead' ? 'No-Knead' : 'Classico Continuo');
       const f2Print = f2Grams > 0 && f2 ? (f2Grams + ' g · ' + f2.label) : 'Non attiva';
 
       setTxt('print-subtitle', style.name + ' · ' + numBalls + ' panetti da ' + ballWeight + ' g · ' + fmtNum(totalHours, 1) + ' h totali · Infornata: ' + fmtFullDt(tBake));
