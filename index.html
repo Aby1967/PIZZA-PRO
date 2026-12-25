@@ -344,8 +344,8 @@
           <p class="text-[11px] text-stone-600">Scegli se porzionare i panetti prima del frigo oppure far maturare la massa intera.</p>
         </div>
         <div class="inline-flex rounded-xl bg-stone-200 p-1">
-          <button type="button" id="btn-ferment-precoce" onclick="setFermentMode('precoce')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-stone-900 text-white transition">Staglio Precoce (Panetti subito)</button>
-          <button type="button" id="btn-ferment-massa" onclick="setFermentMode('massa')" class="px-3 py-1.5 rounded-lg text-xs font-bold text-stone-700 hover:text-stone-900 transition">Lievitazione in Massa</button>
+          <button type="button" id="btn-ferment-precoce" onclick="window.setFermentMode && window.setFermentMode('precoce')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-stone-900 text-white transition">Staglio Precoce (Panetti subito)</button>
+          <button type="button" id="btn-ferment-massa" onclick="window.setFermentMode && window.setFermentMode('massa')" class="px-3 py-1.5 rounded-lg text-xs font-bold text-stone-700 hover:text-stone-900 transition">Lievitazione in Massa</button>
         </div>
       </div>
 
@@ -494,8 +494,6 @@
   </div>
 
   <script>
-    // Fallback solo per l'anteprima isolata di index_part1_2.html:
-    // quando è unito a index_part3_4.html, viene usata la funzione completa.
     if (typeof window.setFermentMode !== 'function') {
       window.setFermentMode = function (mode) {
         const isMassa = mode === 'massa';
@@ -909,6 +907,20 @@
       updateAll();
     }
 
+    function onStyleChange() {
+      const style = STYLES[byId('style-select')?.value] || STYLES.nap_classica;
+      const stone = STONES[style.defaultStone] || STONES.sorrento;
+      if (byId('ball-weight')) byId('ball-weight').value = style.ballWeight;
+      if (byId('pizza-diameter')) byId('pizza-diameter').value = style.diameter;
+      if (byId('hydration-input')) byId('hydration-input').value = style.hydro;
+      if (byId('salt-input')) byId('salt-input').value = style.salt;
+      if (byId('oil-input')) byId('oil-input').value = style.oil;
+      if (byId('stone-select')) byId('stone-select').value = style.defaultStone;
+      if (byId('stone-target-input')) byId('stone-target-input').value = stone.defaultTemp;
+      if (byId('pyrometer-temp')) byId('pyrometer-temp').value = style.targetTemp;
+      updateAll();
+    }
+
     function onStoneChange() {
       const stone = STONES[byId('stone-select')?.value] || STONES.sorrento;
       if (byId('stone-target-input')) byId('stone-target-input').value = stone.defaultTemp;
@@ -1065,6 +1077,23 @@
       } catch (e) { console.error('Errore export farine:', e); }
     }
 
+    function exportBackupJson() {
+      try {
+        const payload = {
+          exportedAt: new Date().toISOString(),
+          appState: JSON.parse(localStorage.getItem(APP_STATE_KEY) || '{}'),
+          customFlours: JSON.parse(localStorage.getItem(CUSTOM_FLOURS_KEY) || '{}')
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'pizza-pro-backup.json';
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (e) { console.error('Errore export backup:', e); }
+    }
+
     function importCustomFlours(event) {
       const file = event?.target?.files?.[0];
       if (!file) return;
@@ -1086,6 +1115,7 @@
       };
       reader.readAsText(file);
     }
+
     function resetApp() {
       try { localStorage.removeItem(APP_STATE_KEY); } catch (e) {}
       state.scheduleMode = 'fixed';
@@ -1168,15 +1198,46 @@
       const estW = Math.round(f1.w * (1 - f2Pct / 100) + (f2 ? f2.w : f1.w) * (f2Pct / 100));
       const estProt = f1.prot * (1 - f2Pct / 100) + (f2 ? f2.prot : f1.prot) * (f2Pct / 100);
       const estPl = f1.pl * (1 - f2Pct / 100) + (f2 ? f2.pl : f1.pl) * (f2Pct / 100);
-      const suitable = estW >= style.idealW[0] && estW <= style.idealW[1];
-      setTxt('flour-suitability-title', (suitable ? '✅ Molto Adatta · Stile: ' : '⚠️ Da valutare · Stile: ') + style.name);
-      setTxt('flour-suitability-metrics', 'W stimato: ~' + estW + ' · Prot: ~' + fmtNum(estProt, 1) + '% · P/L: ~' + fmtNum(estPl, 2));
-      setTxt('flour-suitability-desc', suitable ? 'Buona coerenza tra forza/estensibilità dell\'impasto e stesura per ' + style.name + '.' : 'La forza W (~' + estW + ') si discosta dalla fascia ideale (' + style.idealW[0] + '–' + style.idealW[1] + ') per ' + style.name + '.');
+      const totalHours = Math.max(3, parseFloat(byId('total-hours')?.value) || 24);
+      const idealHours = estW < 210 ? [3, 12]
+        : estW < 250 ? [6, 20]
+        : estW < 275 ? [12, 36]
+        : estW < 300 ? [18, 48]
+        : [24, 72];
+      const styleOk = estW >= style.idealW[0] && estW <= style.idealW[1];
+      const hoursTooLong = totalHours > idealHours[1];
+      const hoursTooShort = totalHours < idealHours[0];
+      const suitable = styleOk && !hoursTooLong && !hoursTooShort;
+
+      const suitTitle = (suitable ? '✅ Molto Adatta · Stile: ' : '⚠️ Attenzione · Stile: ') + style.name;
+      const suitParts = [];
+      if (styleOk) {
+        suitParts.push('Buona coerenza tra forza/estensibilità dell\'impasto e stesura per ' + style.name + '.');
+      } else {
+        suitParts.push('La forza W (~' + estW + ') si discosta dalla fascia ideale (' + style.idealW[0] + '–' + style.idealW[1] + ') per ' + style.name + '.');
+      }
+      if (hoursTooLong) {
+        suitParts.push('Lievitazione troppo lunga (' + totalHours + ' h) per W ~' + estW + ' (consigliate ' + idealHours[0] + '–' + idealHours[1] + ' h): rischio cedimento della maglia glutinica.');
+      } else if (hoursTooShort) {
+        suitParts.push('Lievitazione breve (' + totalHours + ' h) per W ~' + estW + ' (consigliate ' + idealHours[0] + '–' + idealHours[1] + ' h): impasto potenzialmente tenace/poco maturo.');
+      } else {
+        suitParts.push('Durata (' + totalHours + ' h) ottimale per W ~' + estW + ' (fascia ' + idealHours[0] + '–' + idealHours[1] + ' h).');
+      }
+
+      setTxt('flour-suitability-title', suitTitle);
+      setTxt('flour-suitability-metrics', 'W stimato: ~' + estW + ' · Prot: ~' + fmtNum(estProt, 1) + '% · P/L: ~' + fmtNum(estPl, 2) + ' · Ore ideali: ' + idealHours[0] + '–' + idealHours[1] + ' h');
+      setTxt('flour-suitability-desc', suitParts.join(' '));
+      const suitBox = byId('flour-suitability-title')?.closest('.rounded-2xl');
+      if (suitBox) {
+        suitBox.classList.toggle('bg-emerald-50', suitable);
+        suitBox.classList.toggle('border-emerald-200', suitable);
+        suitBox.classList.toggle('bg-amber-50', !suitable);
+        suitBox.classList.toggle('border-amber-300', !suitable);
+      }
 
       const useFridge = byId('use-fridge')?.value === 'yes';
       const fridgeTemp = parseFloat(byId('fridge-temp')?.value) || 5;
       const ambientTemp = parseFloat(byId('ambient-temp')?.value) || 21;
-      const totalHours = Math.max(3, parseFloat(byId('total-hours')?.value) || 24);
       let puntataHours = parseFloat(byId('puntata-hours')?.value) || 0;
       let fridgeHours = parseFloat(byId('fridge-hours')?.value) || 0;
       let apprettoHours = parseFloat(byId('appretto-hours')?.value) || 0;
