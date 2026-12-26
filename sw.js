@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pizza-pro-v1-cache-1';
+const CACHE_NAME = 'pizza-pro-v1-cache-2';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
