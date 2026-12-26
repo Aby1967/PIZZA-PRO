@@ -338,6 +338,15 @@
         </div>
       </div>
 
+      <!-- AVVISO ORE TOTALI vs FORZA FARINA (SEZIONE 3) -->
+      <div id="ferment-hours-alert" class="rounded-2xl bg-amber-50 border border-amber-300 p-3.5 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div id="ferment-hours-alert-title" class="text-xs font-extrabold text-amber-950">✅ Durata Lievitazione Adatta alla Farina</div>
+          <div id="ferment-hours-alert-desc" class="text-xs text-amber-900">La durata selezionata (24 h) rientra nella fascia ideale per la farina scelta.</div>
+        </div>
+        <div id="ferment-hours-alert-metrics" class="text-xs font-extrabold text-amber-950">W stimato: ~265 · Ore ideali: 12–36 h</div>
+      </div>
+
       <div class="rounded-2xl bg-stone-50 border border-stone-200 p-3.5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <span class="text-xs font-extrabold uppercase text-stone-800">Gestione Lievitazione &amp; Staglio</span>
@@ -1205,34 +1214,45 @@
         : estW < 300 ? [18, 48]
         : [24, 72];
       const styleOk = estW >= style.idealW[0] && estW <= style.idealW[1];
-      const hoursTooLong = totalHours > idealHours[1];
-      const hoursTooShort = totalHours < idealHours[0];
-      const suitable = styleOk && !hoursTooLong && !hoursTooShort;
 
-      const suitTitle = (suitable ? '✅ Molto Adatta · Stile: ' : '⚠️ Attenzione · Stile: ') + style.name;
-      const suitParts = [];
-      if (styleOk) {
-        suitParts.push('Buona coerenza tra forza/estensibilità dell\'impasto e stesura per ' + style.name + '.');
-      } else {
-        suitParts.push('La forza W (~' + estW + ') si discosta dalla fascia ideale (' + style.idealW[0] + '–' + style.idealW[1] + ') per ' + style.name + '.');
-      }
-      if (hoursTooLong) {
-        suitParts.push('Lievitazione troppo lunga (' + totalHours + ' h) per W ~' + estW + ' (consigliate ' + idealHours[0] + '–' + idealHours[1] + ' h): rischio cedimento della maglia glutinica.');
-      } else if (hoursTooShort) {
-        suitParts.push('Lievitazione breve (' + totalHours + ' h) per W ~' + estW + ' (consigliate ' + idealHours[0] + '–' + idealHours[1] + ' h): impasto potenzialmente tenace/poco maturo.');
-      } else {
-        suitParts.push('Durata (' + totalHours + ' h) ottimale per W ~' + estW + ' (fascia ' + idealHours[0] + '–' + idealHours[1] + ' h).');
-      }
+      // Riquadro verde SEZIONE 2: solo idoneità Farina vs Stile
+      setTxt('flour-suitability-title', (styleOk ? '✅ Molto Adatta · Stile: ' : '⚠️ Da valutare · Stile: ') + style.name);
+      setTxt('flour-suitability-metrics', 'W stimato: ~' + estW + ' · Prot: ~' + fmtNum(estProt, 1) + '% · P/L: ~' + fmtNum(estPl, 2));
+      setTxt('flour-suitability-desc', styleOk
+        ? 'Buona coerenza tra forza/estensibilità dell\'impasto e stesura per ' + style.name + '.'
+        : 'La forza W (~' + estW + ') si discosta dalla fascia ideale (' + style.idealW[0] + '–' + style.idealW[1] + ') per ' + style.name + '.');
 
-      setTxt('flour-suitability-title', suitTitle);
-      setTxt('flour-suitability-metrics', 'W stimato: ~' + estW + ' · Prot: ~' + fmtNum(estProt, 1) + '% · P/L: ~' + fmtNum(estPl, 2) + ' · Ore ideali: ' + idealHours[0] + '–' + idealHours[1] + ' h');
-      setTxt('flour-suitability-desc', suitParts.join(' '));
       const suitBox = byId('flour-suitability-title')?.closest('.rounded-2xl');
       if (suitBox) {
-        suitBox.classList.toggle('bg-emerald-50', suitable);
-        suitBox.classList.toggle('border-emerald-200', suitable);
-        suitBox.classList.toggle('bg-amber-50', !suitable);
-        suitBox.classList.toggle('border-amber-300', !suitable);
+        suitBox.classList.toggle('bg-emerald-50', styleOk);
+        suitBox.classList.toggle('border-emerald-200', styleOk);
+        suitBox.classList.toggle('bg-amber-50', !styleOk);
+        suitBox.classList.toggle('border-amber-300', !styleOk);
+      }
+
+      // Avviso dedicato SEZIONE 3: solo idoneità Ore Totali vs Forza Farina (W)
+      const hoursTooLong = totalHours > idealHours[1];
+      const hoursTooShort = totalHours < idealHours[0];
+      const hoursOk = !hoursTooLong && !hoursTooShort;
+      const hoursTitle = hoursOk
+        ? '✅ Durata (' + totalHours + ' h) adatta alla farina scelta'
+        : (hoursTooLong
+          ? '⚠️ Lievitazione troppo lunga (' + totalHours + ' h) per W ~' + estW
+          : '⚠️ Lievitazione breve (' + totalHours + ' h) per W ~' + estW);
+      const hoursDesc = hoursOk
+        ? 'Ottima corrispondenza tra le ' + totalHours + ' h impostate e la forza stimata della farina (fascia ideale ' + idealHours[0] + '–' + idealHours[1] + ' h).'
+        : (hoursTooLong
+          ? 'Consigliate ' + idealHours[0] + '–' + idealHours[1] + ' h per evitare cedimento della maglia glutinica; valuta meno ore o una farina più forte.'
+          : 'Consigliate ' + idealHours[0] + '–' + idealHours[1] + ' h per una maturazione ottimale; con meno ore l\'impasto potrebbe risultare tenace.');
+      setTxt('ferment-hours-alert-title', hoursTitle);
+      setTxt('ferment-hours-alert-desc', hoursDesc);
+      setTxt('ferment-hours-alert-metrics', 'W stimato: ~' + estW + ' · Ore ideali: ' + idealHours[0] + '–' + idealHours[1] + ' h');
+      const hoursAlertBox = byId('ferment-hours-alert');
+      if (hoursAlertBox) {
+        hoursAlertBox.classList.toggle('bg-amber-50', !hoursOk);
+        hoursAlertBox.classList.toggle('border-amber-300', !hoursOk);
+        hoursAlertBox.classList.toggle('bg-emerald-50', hoursOk);
+        hoursAlertBox.classList.toggle('border-emerald-200', hoursOk);
       }
 
       const useFridge = byId('use-fridge')?.value === 'yes';
@@ -1488,7 +1508,7 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('./service_worker_offline_cache.js').catch((err) => console.warn('SW registration failed:', err));
+        navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('SW registration failed:', err));
       }
       loadCustomFloursFromStorage();
       const restored = loadAppStateFromStorage();
