@@ -154,6 +154,28 @@
 
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
         <div>
+          <label for="leavening-type" class="block text-xs font-bold text-stone-700 mb-1">Agente Lievitante</label>
+          <select id="leavening-type" onchange="onLeaveningTypeChange()" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-semibold">
+            <option value="ldb" selected>Lievito di Birra (LBF / LBS)</option>
+            <option value="pdr">Pasta di Riporto (PDR)</option>
+            <option value="licoli">Li.Co.Li. (Lievito Madre Liquido 100%)</option>
+            <option value="pms">Pasta Madre Solida (PMS ~50%)</option>
+          </select>
+        </div>
+        <div id="leavening-pct-wrap" class="hidden">
+          <div class="flex items-center justify-between text-xs mb-1">
+            <label for="leavening-pct" id="leavening-pct-label" class="font-bold text-stone-700">Quota (% su farina totale)</label>
+            <button type="button" id="opt-leavening-label" onclick="applyOptimal('leavening')" title="Clicca per impostare il valore ottimale" class="text-emerald-700 hover:text-emerald-900 font-bold underline decoration-dotted underline-offset-2 cursor-pointer">Ottimale: 20%</button>
+          </div>
+          <input id="leavening-pct" type="number" min="5" max="40" step="1" value="20" oninput="updateAll()" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-bold" />
+        </div>
+        <div id="leavening-info-box" class="hidden rounded-xl bg-amber-50/70 border border-amber-200 px-3 py-2 text-xs text-amber-950 font-semibold">
+          <span id="leavening-info-text">Ricalcolo automatico di farina e acqua attive.</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+        <div>
           <label for="dough-technique" class="block text-xs font-bold text-stone-700 mb-1">Tecnica d'Impasto</label>
           <select id="dough-technique" onchange="updateAll()" class="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-semibold">
             <option value="classico" selected>Classico</option>
@@ -611,6 +633,7 @@
     const PERSISTED_INPUT_IDS = [
       'style-select', 'num-balls', 'scrap-grams', 'ball-weight', 'pizza-diameter',
       'stone-select', 'stone-target-input', 'dough-type', 'dough-technique',
+      'leavening-type', 'leavening-pct',
       'flour-preset', 'flour1-select', 'flour2-select', 'flour2-pct',
       'hydration-input', 'salt-input', 'oil-input', 'start-datetime', 'total-hours',
       'use-fridge', 'fridge-temp', 'ambient-temp', 'puntata-hours', 'fridge-hours',
@@ -952,6 +975,23 @@
       updateAll();
     }
 
+    function onLeaveningTypeChange() {
+      const type = byId('leavening-type')?.value || 'ldb';
+      const pctEl = byId('leavening-pct');
+      const wrapEl = byId('leavening-pct-wrap');
+      const infoEl = byId('leavening-info-box');
+      const labelEl = byId('leavening-pct-label');
+      const isAlt = type !== 'ldb';
+      if (wrapEl) wrapEl.classList.toggle('hidden', !isAlt);
+      if (infoEl) infoEl.classList.toggle('hidden', !isAlt);
+      if (pctEl && isAlt) {
+        if (type === 'pdr') { pctEl.value = 20; if (labelEl) labelEl.textContent = 'Quota PDR (% su farina)'; }
+        else if (type === 'licoli') { pctEl.value = 15; if (labelEl) labelEl.textContent = 'Quota Li.Co.Li. (% su farina)'; }
+        else if (type === 'pms') { pctEl.value = 20; if (labelEl) labelEl.textContent = 'Quota PMS (% su farina)'; }
+      }
+      updateAll();
+    }
+
     function applyOptimal(field) {
       const style = STYLES[byId('style-select')?.value] || STYLES.nap_classica;
       if (field === 'hydration' && byId('hydration-input')) byId('hydration-input').value = style.hydro;
@@ -1196,41 +1236,46 @@
       const saltGrams = flourGrams * (saltPct / 100);
       const oilGrams = flourGrams * (oilPct / 100);
 
+      // Gestione Agente Lievitante: LDB, PDR, Li.Co.Li. (100%), Pasta Madre Solida (~50%)
+      const leaveningType = byId('leavening-type')?.value || 'ldb';
+      const leaveningPct = Math.max(0, Math.min(40, parseFloat(byId('leavening-pct')?.value) || 0));
+      const leaveningGrams = leaveningType === 'ldb' ? 0 : Math.round(flourGrams * (leaveningPct / 100));
+      const isAltLeaven = leaveningType !== 'ldb';
+      byId('leavening-pct-wrap')?.classList.toggle('hidden', !isAltLeaven);
+      byId('leavening-info-box')?.classList.toggle('hidden', !isAltLeaven);
+
+      let flourFromStarter = 0;
+      let waterFromStarter = 0;
+      if (leaveningType === 'licoli') {
+        flourFromStarter = Math.round(leaveningGrams * 0.5);
+        waterFromStarter = leaveningGrams - flourFromStarter;
+      } else if (leaveningType === 'pms') {
+        flourFromStarter = Math.round(leaveningGrams * (2 / 3));
+        waterFromStarter = leaveningGrams - flourFromStarter;
+      }
+
+      const netFlourGrams = Math.max(0, flourGrams - flourFromStarter);
+      const netWaterGrams = Math.max(0, waterGrams - waterFromStarter);
+
+      if (leaveningType === 'pdr') {
+        setTxt('leavening-info-text', `PDR ${leaveningGrams} g (${leaveningPct}%): sciogli nell'acqua prima della farina. Lievito di birra ridotto di supporto.`);
+      } else if (leaveningType === 'licoli') {
+        setTxt('leavening-info-text', `Li.Co.Li. ${leaveningGrams} g (${leaveningPct}%): già include ${flourFromStarter} g farina e ${waterFromStarter} g acqua. Aggiungi ${netFlourGrams} g farina e ${netWaterGrams} g acqua.`);
+      } else if (leaveningType === 'pms') {
+        setTxt('leavening-info-text', `PMS ${leaveningGrams} g (${leaveningPct}%): già include ~${flourFromStarter} g farina e ~${waterFromStarter} g acqua. Aggiungi ${netFlourGrams} g farina e ${netWaterGrams} g acqua.`);
+      }
+
       const f1Key = byId('flour1-select')?.value || 'caputo_pizzeria';
       const f2Key = byId('flour2-select')?.value || 'none';
       const f1 = FLOURS[f1Key] || FLOURS.caputo_pizzeria;
       const f2 = FLOURS[f2Key];
       const f2Pct = f2Key === 'none' || !f2 ? 0 : Math.min(50, Math.max(0, parseFloat(byId('flour2-pct')?.value) || 0));
-      const f2Grams = Math.round(flourGrams * (f2Pct / 100));
-      const f1Grams = flourGrams - f2Grams;
+      const f2Grams = Math.round(netFlourGrams * (f2Pct / 100));
+      const f1Grams = netFlourGrams - f2Grams;
 
-      const estW = Math.round(f1.w * (1 - f2Pct / 100) + (f2 ? f2.w : f1.w) * (f2Pct / 100));
-      const estProt = f1.prot * (1 - f2Pct / 100) + (f2 ? f2.prot : f1.prot) * (f2Pct / 100);
-      const estPl = f1.pl * (1 - f2Pct / 100) + (f2 ? f2.pl : f1.pl) * (f2Pct / 100);
-      const totalHours = Math.max(3, parseFloat(byId('total-hours')?.value) || 24);
-      const idealHours = estW < 210 ? [3, 12]
-        : estW < 250 ? [6, 20]
-        : estW < 275 ? [12, 36]
-        : estW < 300 ? [18, 48]
-        : [24, 72];
-      const styleOk = estW >= style.idealW[0] && estW <= style.idealW[1];
-
-      // Riquadro verde SEZIONE 2: solo idoneità Farina vs Stile
-      setTxt('flour-suitability-title', (styleOk ? '✅ Molto Adatta · Stile: ' : '⚠️ Da valutare · Stile: ') + style.name);
-      setTxt('flour-suitability-metrics', 'W stimato: ~' + estW + ' · Prot: ~' + fmtNum(estProt, 1) + '% · P/L: ~' + fmtNum(estPl, 2));
-      setTxt('flour-suitability-desc', styleOk
-        ? 'Buona coerenza tra forza/estensibilità dell\'impasto e stesura per ' + style.name + '.'
-        : 'La forza W (~' + estW + ') si discosta dalla fascia ideale (' + style.idealW[0] + '–' + style.idealW[1] + ') per ' + style.name + '.');
-
-      const suitBox = byId('flour-suitability-title')?.closest('.rounded-2xl');
-      if (suitBox) {
-        suitBox.classList.toggle('bg-emerald-50', styleOk);
-        suitBox.classList.toggle('border-emerald-200', styleOk);
-        suitBox.classList.toggle('bg-amber-50', !styleOk);
-        suitBox.classList.toggle('border-amber-300', !styleOk);
-      }
-
-      // Avviso dedicato SEZIONE 3: solo idoneità Ore Totali vs Forza Farina (W)
+      const totalHours = Math.max(3, Math.min(120, parseFloat(byId('total-hours')?.value) || 24));
+      const estW = Math.round((f1.w * (100 - f2Pct) + (f2 && f2Grams > 0 ? f2.w : f1.w) * f2Pct) / 100);
+      const idealHours = estW >= 300 ? [24, 72] : (estW >= 260 ? [12, 36] : [4, 18]);
       const hoursTooLong = totalHours > idealHours[1];
       const hoursTooShort = totalHours < idealHours[0];
       const hoursOk = !hoursTooLong && !hoursTooShort;
@@ -1286,7 +1331,9 @@
       const ambientFactor = Math.pow(1.115, ambientTemp - 20);
       const fridgeFactor = Math.pow(1.115, fridgeTemp - 20) * 0.22;
       const effHours = Math.max(1, puntataHours * ambientFactor + (useFridge ? fridgeHours * fridgeFactor : 0) + apprettoHours * ambientFactor * 0.72);
-      const yeastLbf = Math.max(0.2, (flourGrams / 1000) * (13.0 / effHours) * boostFactor);
+      let yeastLbf = Math.max(0.2, (flourGrams / 1000) * (13.0 / effHours) * boostFactor);
+      if (leaveningType === 'pdr') yeastLbf = yeastLbf * 0.5;
+      else if (leaveningType === 'licoli' || leaveningType === 'pms') yeastLbf = 0;
       const yeastLbs = yeastLbf * 0.35;
 
       const recWaterTemp = Math.max(4, Math.min(35, (23.0 * 2) - ambientTemp - 2.2));
@@ -1322,29 +1369,27 @@
 
       setTxt('sec2-flour-pill', 'Farina Totale: ' + flourGrams + ' g');
       setTxt('sec2-gross-sub', 'Impasto Lordo: ' + grossDoughGrams + ' g');
-      setTxt('card-flour-total', flourGrams + ' g');
+      setTxt('card-flour-total', netFlourGrams + ' g');
       setTxt('card-flour1', f1Grams + ' g');
       setTxt('card-flour1-sub', (100 - f2Pct) + '% · ' + f1.label.split(' (')[0]);
       setTxt('card-flour2', f2Grams + ' g');
       setTxt('card-flour2-sub', f2Grams > 0 && f2 ? f2Pct + '% · ' + f2.label.split(' (')[0] : 'Non attiva');
-      setTxt('card-water', waterGrams + ' g');
-      setTxt('card-water-sub', fmtNum(hydroPct, 1) + '% idratazione');
+      setTxt('card-water', netWaterGrams + ' g');
+      setTxt('card-water-sub', fmtNum(hydroPct, 1) + '% idratazione' + (waterFromStarter > 0 ? ' (netta)' : ''));
       setTxt('card-salt-oil', fmtNum(saltGrams, 1) + ' g · ' + fmtNum(oilGrams, 1) + ' g');
       setTxt('card-salt-oil-sub', fmtNum(saltPct, 1) + '% sale / ' + fmtNum(oilPct, 1) + '% olio');
-      setTxt('card-yeast-lbf', fmtNum(yeastLbf, 2) + ' g LBF');
-      setTxt('card-yeast-lbs', fmtNum(yeastLbs, 2) + ' g LBS');
-
-      setTxt('oven-pre-top', stone.preTop); setTxt('oven-pre-bot', stone.preBot);
-      setTxt('oven-bake-top', stone.bakeTop); setTxt('oven-bake-bot', stone.bakeBot);
-      setTxt('oven-hold-top', stone.holdTop); setTxt('oven-hold-bot', stone.holdBot);
-
-      const pyro = parseFloat(byId('pyrometer-temp')?.value);
-      let knobWarning = '';
-      if (Number.isFinite(pyro)) {
-        const diff = pyro - targetTemp;
-        if (diff > 10) { knobWarning = '⚠️ PIETRA SOPRA TARGET (+' + Math.round(diff) + ' °C): riduci Cielo a ' + stone.holdTop + ' e Platea a ' + stone.holdBot + '.'; setTxt('pyrometer-feedback', '⚡ Pietra sopra target (+' + Math.round(diff) + ' °C).'); }
-        else if (diff < -10) { knobWarning = '⚠️ PIETRA SOTTO TARGET (' + Math.round(diff) + ' °C): alza Cielo a ' + stone.preTop + ' e Platea a ' + stone.preBot + '.'; setTxt('pyrometer-feedback', '⏳ Pietra sotto target (' + Math.round(diff) + ' °C).'); }
-        else setTxt('pyrometer-feedback', '✅ Temperatura platea in fascia ottimale (±10 °C vs ' + targetTemp + ' °C).');
+      if (leaveningType === 'pdr') {
+        setTxt('card-yeast-lbf', leaveningGrams + ' g PDR');
+        setTxt('card-yeast-lbs', '+ ' + fmtNum(yeastLbf, 2) + ' g LBF');
+      } else if (leaveningType === 'licoli') {
+        setTxt('card-yeast-lbf', leaveningGrams + ' g Li.Co.Li.');
+        setTxt('card-yeast-lbs', 'Lievito naturale');
+      } else if (leaveningType === 'pms') {
+        setTxt('card-yeast-lbf', leaveningGrams + ' g PMS');
+        setTxt('card-yeast-lbs', 'Lievito naturale');
+      } else {
+        setTxt('card-yeast-lbf', fmtNum(yeastLbf, 2) + ' g LBF');
+        setTxt('card-yeast-lbs', fmtNum(yeastLbs, 2) + ' g LBS');
       }
 
       setTxt('sweet-stone-target-pill', 'Target Pietra Dolce: ' + stone.sweetTarget);
@@ -1356,6 +1401,13 @@
 
       const m = String(stone.sweetTarget || '').match(/(\d{3})\s*[–-]\s*(\d{3})/);
       const sweetMin = m ? parseFloat(m[1]) : 360, sweetMax = m ? parseFloat(m[2]) : 400;
+      const pyro = parseFloat(byId('pyrometer-temp')?.value);
+      let knobWarning = '';
+      if (Number.isFinite(pyro)) {
+        if (pyro > targetTemp + 15) { knobWarning = '⚠️ PLATEA TROPPO CALDA (> ' + (targetTemp + 10) + ' °C): abbassa la platea o attendi.'; setTxt('pyrometer-feedback', '⚡ Troppo calda (+' + Math.round(pyro - targetTemp) + ' °C vs ' + targetTemp + ' °C).'); }
+        else if (pyro < targetTemp - 15) { knobWarning = '⚠️ PLATEA FREDDA (< ' + (targetTemp - 10) + ' °C): attendi il preriscaldamento.'; setTxt('pyrometer-feedback', '⏳ Troppo fredda (' + Math.round(pyro - targetTemp) + ' °C vs ' + targetTemp + ' °C).'); }
+        else setTxt('pyrometer-feedback', '✅ Temperatura platea in fascia ottimale (±10 °C vs ' + targetTemp + ' °C).');
+      }
       const sweetPyro = parseFloat(byId('sweet-pyrometer-temp')?.value);
       let sweetKnobWarning = '';
       if (Number.isFinite(sweetPyro)) {
@@ -1447,26 +1499,30 @@
         { num: 6, title: 'Preriscaldamento Forno & Pietra (' + stone.name + ')', time: fmtClock(tPreStart) + ' → ' + fmtClock(tBake), dur: '35 min', sec: 2100, summary: 'Preriscaldamento 35 min · Target pietra ' + targetTemp + ' °C · Cielo ' + stone.preTop + ' / Platea ' + stone.preBot, detail: 'Avvia il preriscaldamento del forno 35 minuti prima dell\'infornata impostando Cielo su ' + stone.preTop + ' e Platea su ' + stone.preBot + ' per portare in temperatura la pietra ' + stone.name + ' (range di sicurezza fino a ' + stone.maxSafe + ' °C). Misura il centro della platea con il pirometro a infrarossi.' },
         { num: 7, title: 'Stesura, Infornata & Cottura (' + dynBake + ')', time: 'Dalle ' + fmtClock(tBake), dur: dynBake, sec: style.bakeMax, summary: 'Stesura ~1–2 min su semola rimacinata · Cottura ' + dynBake + ' a ' + targetTemp + ' °C · Cielo ' + stone.bakeTop + ' / Platea ' + stone.bakeBot, detail: 'Usa un leggero spolvero di semola rimacinata esclusivamente in stesura finale (1–2 min). Condisci e inforna a ' + targetTemp + ' °C con Cielo su ' + stone.bakeTop + ' e Platea su ' + stone.bakeBot + ' per ' + dynBake + '; tra una pizza e l\'altra porta le resistenze in mantenimento (Cielo ' + stone.holdTop + ' / Platea ' + stone.holdBot + ').' }
       ];
-
-      setHtml('timer-phase-presets', phases.map(p => `<button type="button" onclick="setTimerPreset(${p.sec}, 'F${p.num} · ${p.dur}')" class="px-2.5 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-700 text-[11px] font-bold text-stone-200">F${p.num} · ${p.dur}</button>`).join(''));
-      setHtml('timeline-container', phases.map(p => `<div class="rounded-2xl border border-stone-200 bg-stone-50 p-4 space-y-1.5 print-break-avoid"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2.5"><span class="w-6 h-6 rounded-full bg-stone-900 text-white text-xs font-extrabold flex items-center justify-center">${p.num}</span><h3 class="text-sm font-extrabold text-stone-900">${p.title}</h3></div><div class="flex items-center gap-2 text-xs"><span class="font-bold text-stone-600 tabular-nums">${p.time}</span><span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-extrabold">${p.dur}</span></div></div><div class="text-xs font-bold text-orange-800">${p.summary}</div><p class="text-xs text-stone-700 leading-relaxed">${p.detail}</p></div>`).join(''));
+      const leavenPrintTxt = leaveningType === 'pdr'
+        ? `${leaveningGrams} g PDR (${leaveningPct}%) + ${fmtNum(yeastLbf, 2)} g LBF`
+        : (leaveningType === 'licoli'
+          ? `${leaveningGrams} g Li.Co.Li. (${leaveningPct}% — già include ${flourFromStarter} g farina / ${waterFromStarter} g acqua)`
+          : (leaveningType === 'pms'
+            ? `${leaveningGrams} g Pasta Madre Solida (${leaveningPct}% — già include ~${flourFromStarter} g farina / ~${waterFromStarter} g acqua)`
+            : `${fmtNum(yeastLbf, 2)} g LBF · ${fmtNum(yeastLbs, 2)} g LBS`));
 
       const doughLabel = doughType === 'biga' ? 'Biga' : (doughType === 'poolish' ? 'Poolish' : 'Diretto');
-      const techLabel = tech === 'ibrido' ? 'Ibrido Due Tempi' : (tech === 'noknead' ? 'No-Knead' : 'Classico Continuo');
-      const f2Print = f2Grams > 0 && f2 ? (f2Grams + ' g · ' + f2.label) : 'Non attiva';
+      const techLabel = tech === 'ibrido' ? 'Ibrido Due Tempi' : (tech === 'noknead' ? 'No-Knead' : 'Classico');
+      const f2Print = f2Grams > 0 && f2 ? `${f2Grams} g · ${f2.label}` : 'Non attiva';
 
       setTxt('print-subtitle', style.name + ' · ' + numBalls + ' panetti da ' + ballWeight + ' g · ' + fmtNum(totalHours, 1) + ' h totali · Infornata: ' + fmtFullDt(tBake));
       setHtml('print-doses-dl', `
         <div class="flex justify-between gap-2"><dt class="text-stone-600">Stile &amp; Panetti</dt><dd class="font-bold text-right">${style.name} (${numBalls} × ${ballWeight} g)</dd></div>
         <div class="flex justify-between gap-2"><dt class="text-stone-600">Impasto Lordo / Scarto</dt><dd class="font-bold text-right">${grossDoughGrams} g (scarto ${scrapGrams} g)</dd></div>
         <div class="flex justify-between gap-2"><dt class="text-stone-600">Metodo &amp; Tecnica</dt><dd class="font-bold text-right">${doughLabel} · ${techLabel}</dd></div>
-        <div class="flex justify-between gap-2"><dt class="text-stone-600">Farina Totale</dt><dd class="font-bold text-right">${flourGrams} g</dd></div>
+        <div class="flex justify-between gap-2"><dt class="text-stone-600">Farina da Pesare</dt><dd class="font-bold text-right">${netFlourGrams} g${flourFromStarter > 0 ? ' (tot. ' + flourGrams + ' g)' : ''}</dd></div>
         <div class="flex justify-between gap-2"><dt class="text-stone-600">Farina 1 (${100 - f2Pct}%)</dt><dd class="font-bold text-right">${f1Grams} g · ${f1.label}</dd></div>
         <div class="flex justify-between gap-2"><dt class="text-stone-600">Farina 2 (${f2Pct}%)</dt><dd class="font-bold text-right">${f2Print}</dd></div>
-        <div class="flex justify-between gap-2"><dt class="text-stone-600">Acqua (${fmtNum(hydroPct, 1)}%)</dt><dd class="font-bold text-right">${waterGrams} g (T° cons. ${fmtNum(recWaterTemp, 1)} °C)</dd></div>
+        <div class="flex justify-between gap-2"><dt class="text-stone-600">Acqua da Pesare (${fmtNum(hydroPct, 1)}%)</dt><dd class="font-bold text-right">${netWaterGrams} g (T° cons. ${fmtNum(recWaterTemp, 1)} °C)</dd></div>
         <div class="flex justify-between gap-2"><dt class="text-stone-600">Sale (${fmtNum(saltPct, 1)}%)</dt><dd class="font-bold text-right">${fmtNum(saltGrams, 1)} g</dd></div>
         <div class="flex justify-between gap-2"><dt class="text-stone-600">Olio EVO (${fmtNum(oilPct, 1)}%)</dt><dd class="font-bold text-right">${fmtNum(oilGrams, 1)} g</dd></div>
-        <div class="flex justify-between gap-2"><dt class="text-stone-600">Lievito (LBF / LBS)</dt><dd class="font-bold text-right">${fmtNum(yeastLbf, 2)} g LBF · ${fmtNum(yeastLbs, 2)} g LBS</dd></div>
+        <div class="flex justify-between gap-2"><dt class="text-stone-600">Agente Lievitante</dt><dd class="font-bold text-right">${leavenPrintTxt}</dd></div>
       `);
 
       const pyroTxt = Number.isFinite(pyro) ? (' (Pirometro: ' + pyro + ' °C)') : '';
